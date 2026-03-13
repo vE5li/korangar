@@ -2,7 +2,8 @@
   inputs = {
     flake-utils.url = "github:numtide/flake-utils";
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    rust-overlay.url = "github:oxalica/rust-overlay";
+    rust-overlay.url = "github:oxalica/rust-overlay";      
+    korangar-rathena.url = "github:vE5li/korangar-rathena";
   };
 
   outputs = {
@@ -10,10 +11,44 @@
     flake-utils,
     rust-overlay,
     nixpkgs,
+    korangar-rathena,
   }:
     flake-utils.lib.eachDefaultSystem (system: let
-      overlays = [(import rust-overlay)];
+      overlays = [(import rust-overlay) korangar-rathena.overlays.default];
       pkgs = (import nixpkgs) {inherit system overlays;};
+
+      test-log-file = "/tmp/korangar-packet-test.log";
+      run-smoke-test = pkgs.writeShellScriptBin "run-smoke-test" ''
+        ${pkgs.lib.getExe pkgs.rathena-test-20220406} > ${test-log-file} 2>&1 &
+        RATHENA_PID=$!
+
+        cargo build --bin smoke
+
+        while ! grep -q "test rAthena is running" ${test-log-file} 2> /dev/null; do
+          echo "Waiting for rAthena..."
+          sleep 0.5
+        done
+
+        cargo run --bin smoke
+
+        kill $RATHENA_PID
+
+        # sleep 1
+
+        # ${pkgs.lib.getExe pkgs.rathena-test-20120307} > ${test-log-file} 2>&1 &
+        # RATHENA_PID=$!
+        #
+        # cargo build --bin smoke
+        #
+        # while ! grep -q "test rAthena is running" ${test-log-file} 2> /dev/null; do
+        #   echo "Waiting for rAthena..."
+        #   sleep 0.5
+        # done
+        #
+        # cargo run --bin smoke
+        #
+        # kill $RATHENA_PID
+      '';
     in {
       formatter = pkgs.alejandra;
 
@@ -24,7 +59,7 @@
           pkg-config
         ];
         buildInputs = with pkgs;
-          [libpcap nasm nixpkgs-fmt openssl shaderc shader-slang vulkan-headers vulkan-loader]
+          [libpcap nasm nixpkgs-fmt openssl shaderc shader-slang vulkan-headers vulkan-loader run-smoke-test]
           ++ lib.optional stdenv.hostPlatform.isDarwin [
             apple-sdk
             moltenvk

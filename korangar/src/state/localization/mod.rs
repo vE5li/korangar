@@ -10,7 +10,6 @@ use ron::ser::PrettyConfig;
 use rust_state::RustState;
 use serde::{Deserialize, Serialize};
 
-#[cfg(feature = "debug")]
 use super::ClientState;
 #[cfg(feature = "debug")]
 use crate::input::InputEvent;

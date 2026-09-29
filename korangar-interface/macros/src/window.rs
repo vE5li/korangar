@@ -28,6 +28,25 @@ pub fn derive_state_window_struct(
 
     let window_class_option = window_class.map(|window_class| quote!(Some(#window_class))).unwrap_or(quote!(None));
 
+    let window = |initializers: Vec<TokenStream>| {
+        quote! {
+            use korangar_interface::prelude::*;
+
+            window! {
+                title: #window_title.to_string(),
+                class: #window_class_option,
+                minimum_height: 150.0,
+                theme: <#app as korangar_interface::application::Application>::ThemeType::default(),
+                closable: true,
+                resizable: true,
+                elements: scroll_view! { children: (#(#initializers,)*), }
+            }
+        }
+    };
+
+    let to_window_body = window(initializers);
+    let to_window_mut_body = window(initializers_mut);
+
     Ok(quote! {
         impl #impl_generics korangar_interface::window::StateWindow<#app> for #name #type_generics #where_clause {
             fn window_class() -> Option<<#app as korangar_interface::application::Application>::WindowClass> {
@@ -35,31 +54,11 @@ pub fn derive_state_window_struct(
             }
 
             fn to_window<'a>(self_path: impl rust_state::Path<#app, Self>) -> impl korangar_interface::window::Window<#app> + 'a {
-                use korangar_interface::prelude::*;
-
-                window! {
-                    title: #window_title.to_string(),
-                    class: #window_class_option,
-                    minimum_height: 150.0,
-                    theme: <#app as korangar_interface::application::Application>::ThemeType::default(),
-                    closable: true,
-                    resizable: true,
-                    elements: scroll_view! { children: (#(#initializers,)*), }
-                }
+                #to_window_body
             }
 
             fn to_window_mut<'a>(self_path: impl rust_state::Path<#app, Self>) -> impl korangar_interface::window::Window<#app> + 'a {
-                use korangar_interface::prelude::*;
-
-                window! {
-                    title: #window_title.to_string(),
-                    class: #window_class_option,
-                    minimum_height: 150.0,
-                    theme: <#app as korangar_interface::application::Application>::ThemeType::default(),
-                    closable: true,
-                    resizable: true,
-                    elements: scroll_view! { children: (#(#initializers_mut,)*), }
-                }
+                #to_window_mut_body
             }
         }
     })

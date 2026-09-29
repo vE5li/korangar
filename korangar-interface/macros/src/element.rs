@@ -12,12 +12,7 @@ pub fn derive_state_element_struct(
     mut attributes: Vec<Attribute>,
     name: Ident,
 ) -> syn::Result<TokenStream> {
-    let ImplTarget {
-        impl_generics,
-        type_generics,
-        where_clause,
-        app,
-    } = get_impl_target(&mut attributes, &generics)?;
+    let impl_target = get_impl_target(&mut attributes, &generics)?;
 
     let StructInfo {
         initializers,
@@ -52,7 +47,33 @@ pub fn derive_state_element_struct(
         ),
     };
 
-    Ok(quote! {
+    Ok(state_element_impl(
+        impl_target,
+        &name,
+        TokenStream::new(),
+        to_element_body,
+        to_element_mut_body,
+    ))
+}
+
+/// Generate the implementation of [`StateElement`] with the given function
+/// bodies. `helper_items` are emitted next to the implementation, so they can
+/// be used by both functions.
+fn state_element_impl(
+    impl_target: ImplTarget,
+    name: &Ident,
+    helper_items: TokenStream,
+    to_element_body: TokenStream,
+    to_element_mut_body: TokenStream,
+) -> TokenStream {
+    let ImplTarget {
+        impl_generics,
+        type_generics,
+        where_clause,
+        app,
+    } = impl_target;
+
+    let implementation = quote! {
         impl #impl_generics korangar_interface::element::StateElement<#app> for #name #type_generics #where_clause {
             type LayoutInfoMut = impl std::any::Any;
             type ReturnMut<P>
@@ -77,7 +98,19 @@ pub fn derive_state_element_struct(
                 #to_element_mut_body
             }
         }
-    })
+    };
+
+    match helper_items.is_empty() {
+        true => implementation,
+        // Scope the helper items, so they don't collide with anything else in
+        // the module.
+        false => quote! {
+            const _: () = {
+                #helper_items
+                #implementation
+            };
+        },
+    }
 }
 
 /// Derive [`StateElement`] for an enum.
@@ -175,42 +208,19 @@ pub fn derive_state_element_enum(
 
     errors.finish()?;
 
-    let ImplTarget {
-        impl_generics,
-        type_generics,
-        where_clause,
-        app,
-    } = impl_target.expect("errors are returned above");
+    let impl_target = impl_target.expect("errors are returned above");
 
-    let to_element_body = enum_element_body(&name, &app, &variants, false);
-    let to_element_mut_body = enum_element_body(&name, &app, &variants, true);
+    let helper_items = enum_helper_items(&name, &variants);
+    let to_element_body = enum_element_body(&impl_target.app, &variants, false);
+    let to_element_mut_body = enum_element_body(&impl_target.app, &variants, true);
 
-    Ok(quote! {
-        impl #impl_generics korangar_interface::element::StateElement<#app> for #name #type_generics #where_clause {
-            type LayoutInfoMut = impl std::any::Any;
-            type ReturnMut<P>
-                = impl korangar_interface::element::Element<#app, LayoutInfo = Self::LayoutInfoMut>
-            where
-                P: rust_state::Path<#app, Self>;
-            type LayoutInfo = impl std::any::Any;
-            type Return<P>
-                = impl korangar_interface::element::Element<#app, LayoutInfo = Self::LayoutInfo>
-            where
-                P: rust_state::Path<#app, Self>;
-
-            fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
-                where P: rust_state::Path<#app, Self>
-            {
-                #to_element_body
-            }
-
-            fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
-                where P: rust_state::Path<#app, Self>
-            {
-                #to_element_mut_body
-            }
-        }
-    })
+    Ok(state_element_impl(
+        impl_target,
+        &name,
+        helper_items,
+        to_element_body,
+        to_element_mut_body,
+    ))
 }
 
 /// A visible field of an enum variant.
@@ -305,21 +315,23 @@ fn enum_variant_field(field: &mut syn::Field, index: usize, name: &Ident, varian
     errors.finish().map(|_| result)
 }
 
-/// Generate the body of `to_element` or `to_element_mut`.
+/// Name of the field of `Inner` (and the local variable) holding the element
+/// of a data variant.
+fn data_element_field(variant: &EnumVariant) -> Ident {
+    Ident::new(&format!("{}_element", variant.ident), Span::mixed_site())
+}
+
+/// Generate the helper items used by both `to_element` and `to_element_mut`
+/// (paths, selector, `__pin`, `Inner`). They are emitted once next to the
+/// implementation rather than in each function body, since the selector alone
+/// has one match arm per variant.
 ///
 /// See [`derive_state_element_enum`] for why the code is structured the way it
 /// is.
 ///
-/// `app` is the application type the trait is implemented for. Note that the
-/// local helper items (paths, selector, `__pin`, `Inner`) are separate items
-/// with their own generic `App` parameter, so only code directly in the
-/// function body uses `app`.
-fn enum_element_body(name: &Ident, app: &TokenStream, variants: &[EnumVariant], mutable: bool) -> TokenStream {
-    let to_element = match mutable {
-        true => quote!(to_element_mut),
-        false => quote!(to_element),
-    };
-
+/// The helper items have their own generic `App` parameter, so they work for
+/// any application the trait is implemented for.
+fn enum_helper_items(name: &Ident, variants: &[EnumVariant]) -> TokenStream {
     // Selector that returns the name of the active variant.
     let all_variant_idents = variants.iter().map(|variant| &variant.ident).collect::<Vec<_>>();
     let all_variant_matchers = variants.iter().map(|variant| &variant.matcher).collect::<Vec<_>>();
@@ -333,10 +345,7 @@ fn enum_element_body(name: &Ident, app: &TokenStream, variants: &[EnumVariant], 
         .iter()
         .map(|variant| Ident::new(&format!("__{}", variant.ident), Span::mixed_site()))
         .collect::<Vec<_>>();
-    let data_element_fields = data_variants
-        .iter()
-        .map(|variant| Ident::new(&format!("{}_element", variant.ident), Span::mixed_site()))
-        .collect::<Vec<_>>();
+    let data_element_fields = data_variants.iter().map(|variant| data_element_field(variant)).collect::<Vec<_>>();
     // Store index 0 is used by the simple element.
     let data_store_indices = (1..=data_variants.len() as u64).collect::<Vec<_>>();
 
@@ -393,34 +402,7 @@ fn enum_element_body(name: &Ident, app: &TokenStream, variants: &[EnumVariant], 
         }
     });
 
-    // One element per data variant.
-    let data_elements = data_variants.iter().map(|variant| {
-        let variant_string = variant.ident.to_string();
-        let field_types = variant.fields.iter().map(|field| &field.ty);
-        let field_display_names = variant.fields.iter().map(|field| &field.display_name);
-        let field_path_types = variant.fields.iter().map(|field| &field.path_type);
-
-        quote! {
-            __pin::<#app, _>(collapsible! {
-                text: format!("{name}: {}", #variant_string),
-                children: (
-                    #(
-                        // The field path is only valid while this variant is
-                        // active. That's fine since `Inner` only creates the
-                        // layout for the element of the active variant.
-                        <#field_types as korangar_interface::element::StateElement<#app>>::#to_element(
-                            rust_state::ManuallyAssertExt::<#app, #field_types>::manually_asserted(#field_path_types { path: self_path }),
-                            #field_display_names.to_string(),
-                        ),
-                    )*
-                ),
-            })
-        }
-    });
-
     quote! {
-        use korangar_interface::prelude::*;
-
         struct VariantName<P>(P);
 
         impl<App, P> rust_state::Selector<App, &'static str> for VariantName<P>
@@ -509,6 +491,50 @@ fn enum_element_body(name: &Ident, app: &TokenStream, variants: &[EnumVariant], 
                 }
             }
         }
+
+    }
+}
+
+/// Generate the body of `to_element` or `to_element_mut`.
+///
+/// `app` is the application type the trait is implemented for. It is only used
+/// here, the helper items from [`enum_helper_items`] are generic over `App`.
+fn enum_element_body(app: &TokenStream, variants: &[EnumVariant], mutable: bool) -> TokenStream {
+    let to_element = match mutable {
+        true => quote!(to_element_mut),
+        false => quote!(to_element),
+    };
+
+    let data_variants = variants.iter().filter(|variant| !variant.fields.is_empty()).collect::<Vec<_>>();
+    let data_element_fields = data_variants.iter().map(|variant| data_element_field(variant)).collect::<Vec<_>>();
+
+    // One element per data variant.
+    let data_elements = data_variants.iter().map(|variant| {
+        let variant_string = variant.ident.to_string();
+        let field_types = variant.fields.iter().map(|field| &field.ty);
+        let field_display_names = variant.fields.iter().map(|field| &field.display_name);
+        let field_path_types = variant.fields.iter().map(|field| &field.path_type);
+
+        quote! {
+            __pin::<#app, _>(collapsible! {
+                text: format!("{name}: {}", #variant_string),
+                children: (
+                    #(
+                        // The field path is only valid while this variant is
+                        // active. That's fine since `Inner` only creates the
+                        // layout for the element of the active variant.
+                        <#field_types as korangar_interface::element::StateElement<#app>>::#to_element(
+                            rust_state::ManuallyAssertExt::<#app, #field_types>::manually_asserted(#field_path_types { path: self_path }),
+                            #field_display_names.to_string(),
+                        ),
+                    )*
+                ),
+            })
+        }
+    });
+
+    quote! {
+        use korangar_interface::prelude::*;
 
         // Build the data variant elements first, so `name` can be moved into the
         // simple element.

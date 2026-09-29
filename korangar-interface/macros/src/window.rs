@@ -18,7 +18,7 @@ pub fn derive_state_window_struct(
         app,
     } = get_impl_target(&mut attributes, &generics);
 
-    let (initializers, initializers_mut, _is_unnamed, window_title, window_class) =
+    let (initializers, initializers_mut, _newtype_field, window_title, window_class) =
         state_element_helper(data_struct, attributes, name.to_string());
 
     let window_class_option = window_class.map(|window_class| quote!(Some(#window_class))).unwrap_or(quote!(None));

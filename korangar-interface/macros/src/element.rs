@@ -1,6 +1,7 @@
 use proc_macro::TokenStream as InterfaceTokenStream;
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
+use syn::ext::IdentExt;
 use syn::{Attribute, DataEnum, DataStruct, Generics, Ident};
 
 use super::helper::{field_display_name, state_element_helper};
@@ -19,16 +20,16 @@ pub fn derive_state_element_struct(
         app,
     } = get_impl_target(&mut attributes, &generics);
 
-    let (initializers, initializers_mut, is_unnamed, _window_title, _window_class) =
+    let (initializers, initializers_mut, newtype_field, _window_title, _window_class) =
         state_element_helper(data_struct, attributes, name.to_string());
 
     // Newtypes are displayed like their inner value.
-    let (to_element_body, to_element_mut_body) = match initializers.len() == 1 && is_unnamed {
-        true => (
-            quote!(korangar_interface::element::StateElement::to_element(self_path._0(), name)),
-            quote!(korangar_interface::element::StateElement::to_element_mut(self_path._0(), name)),
+    let (to_element_body, to_element_mut_body) = match newtype_field {
+        Some(field) => (
+            quote!(korangar_interface::element::StateElement::to_element(self_path.#field(), name)),
+            quote!(korangar_interface::element::StateElement::to_element_mut(self_path.#field(), name)),
         ),
-        false => (
+        None => (
             quote! {
                 use korangar_interface::prelude::*;
 
@@ -249,7 +250,7 @@ fn collect_enum_variants(data_enum: DataEnum, name: &Ident) -> Vec<EnumVariant> 
                     let (display_name, pattern) = match is_named {
                         true => {
                             let field_ident = field.ident.clone().unwrap();
-                            let display_name = field_display_name(&mut field, &field_ident.to_string());
+                            let display_name = field_display_name(&mut field, &field_ident.unraw().to_string());
                             (display_name, quote!(#name::#variant_ident { #field_ident: value, .. }))
                         }
                         false => {

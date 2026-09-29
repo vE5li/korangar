@@ -1,27 +1,30 @@
-use proc_macro::TokenStream as InterfaceTokenStream;
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::ext::IdentExt;
-use syn::{Attribute, DataEnum, DataStruct, Generics, Ident};
+use syn::{Attribute, DataEnum, DataStruct, Error, Generics, Ident};
 
-use super::helper::{field_display_name, state_element_helper};
-use super::utils::{ImplTarget, get_impl_target, get_unique_attribute};
+use super::helper::{StructInfo, field_display_name, state_element_helper};
+use super::utils::{Errors, ImplTarget, get_flag_attribute, get_impl_target, reject_remaining_attributes};
 
 pub fn derive_state_element_struct(
     data_struct: DataStruct,
     generics: Generics,
     mut attributes: Vec<Attribute>,
     name: Ident,
-) -> InterfaceTokenStream {
+) -> syn::Result<TokenStream> {
     let ImplTarget {
         impl_generics,
         type_generics,
         where_clause,
         app,
-    } = get_impl_target(&mut attributes, &generics);
+    } = get_impl_target(&mut attributes, &generics)?;
 
-    let (initializers, initializers_mut, newtype_field, _window_title, _window_class) =
-        state_element_helper(data_struct, attributes, name.to_string());
+    let StructInfo {
+        initializers,
+        initializers_mut,
+        newtype_field,
+        ..
+    } = state_element_helper(data_struct, attributes, &name)?;
 
     // Newtypes are displayed like their inner value.
     let (to_element_body, to_element_mut_body) = match newtype_field {
@@ -49,7 +52,7 @@ pub fn derive_state_element_struct(
         ),
     };
 
-    quote! {
+    Ok(quote! {
         impl #impl_generics korangar_interface::element::StateElement<#app> for #name #type_generics #where_clause {
             type LayoutInfoMut = impl std::any::Any;
             type ReturnMut<P>
@@ -74,8 +77,7 @@ pub fn derive_state_element_struct(
                 #to_element_mut_body
             }
         }
-    }
-    .into()
+    })
 }
 
 /// Derive [`StateElement`] for an enum.
@@ -157,24 +159,33 @@ pub fn derive_state_element_enum(
     generics: Generics,
     mut attributes: Vec<Attribute>,
     name: Ident,
-) -> InterfaceTokenStream {
+) -> syn::Result<TokenStream> {
     if !generics.params.is_empty() {
-        panic!("deriving StateElement is not supported for generic enums");
+        return Err(Error::new_spanned(
+            generics,
+            "StateElement can not be derived for generic enums",
+        ));
     }
+
+    let mut errors = Errors::default();
+
+    let impl_target = errors.collect(get_impl_target(&mut attributes, &generics));
+    reject_remaining_attributes(&attributes, &mut errors);
+    let variants = collect_enum_variants(data_enum, &name, &mut errors);
+
+    errors.finish()?;
 
     let ImplTarget {
         impl_generics,
         type_generics,
         where_clause,
         app,
-    } = get_impl_target(&mut attributes, &generics);
-
-    let variants = collect_enum_variants(data_enum, &name);
+    } = impl_target.expect("errors are returned above");
 
     let to_element_body = enum_element_body(&name, &app, &variants, false);
     let to_element_mut_body = enum_element_body(&name, &app, &variants, true);
 
-    quote! {
+    Ok(quote! {
         impl #impl_generics korangar_interface::element::StateElement<#app> for #name #type_generics #where_clause {
             type LayoutInfoMut = impl std::any::Any;
             type ReturnMut<P>
@@ -199,8 +210,7 @@ pub fn derive_state_element_enum(
                 #to_element_mut_body
             }
         }
-    }
-    .into()
+    })
 }
 
 /// A visible field of an enum variant.
@@ -223,11 +233,15 @@ struct EnumVariant {
     fields: Vec<EnumVariantField>,
 }
 
-fn collect_enum_variants(data_enum: DataEnum, name: &Ident) -> Vec<EnumVariant> {
+/// Collect the variants of an enum. Errors are added to `errors`, so all
+/// variants are checked before returning.
+fn collect_enum_variants(data_enum: DataEnum, name: &Ident, errors: &mut Errors) -> Vec<EnumVariant> {
     data_enum
         .variants
         .into_iter()
         .map(|variant| {
+            reject_remaining_attributes(&variant.attrs, errors);
+
             let variant_ident = variant.ident;
 
             let matcher = match variant.fields {
@@ -236,38 +250,14 @@ fn collect_enum_variants(data_enum: DataEnum, name: &Ident) -> Vec<EnumVariant> 
                 syn::Fields::Unit => quote!(),
             };
 
-            let is_named = matches!(variant.fields, syn::Fields::Named(..));
-
             let fields = variant
                 .fields
                 .into_iter()
                 .enumerate()
                 .filter_map(|(index, mut field)| {
-                    if get_unique_attribute(&mut field.attrs, "hidden_element").is_some() {
-                        return None;
-                    }
-
-                    let (display_name, pattern) = match is_named {
-                        true => {
-                            let field_ident = field.ident.clone().unwrap();
-                            let display_name = field_display_name(&mut field, &field_ident.unraw().to_string());
-                            (display_name, quote!(#name::#variant_ident { #field_ident: value, .. }))
-                        }
-                        false => {
-                            let display_name = field_display_name(&mut field, &index.to_string());
-                            let skipped = (0..index).map(|_| quote!(_));
-                            (display_name, quote!(#name::#variant_ident(#(#skipped,)* value, ..)))
-                        }
-                    };
-
-                    let path_type = Ident::new(&format!("__Path{variant_ident}{index}"), Span::mixed_site());
-
-                    Some(EnumVariantField {
-                        ty: field.ty,
-                        display_name,
-                        pattern,
-                        path_type,
-                    })
+                    errors
+                        .collect(enum_variant_field(&mut field, index, name, &variant_ident))
+                        .flatten()
                 })
                 .collect();
 
@@ -278,6 +268,41 @@ fn collect_enum_variants(data_enum: DataEnum, name: &Ident) -> Vec<EnumVariant> 
             }
         })
         .collect()
+}
+
+/// Collect a field of an enum variant. Returns `None` if the field is hidden.
+fn enum_variant_field(field: &mut syn::Field, index: usize, name: &Ident, variant_ident: &Ident) -> syn::Result<Option<EnumVariantField>> {
+    let mut errors = Errors::default();
+
+    let result = match errors.collect(get_flag_attribute(&mut field.attrs, "hidden_element")) {
+        Some(false) => {
+            let (fallback_name, pattern) = match &field.ident {
+                Some(field_ident) => (
+                    field_ident.unraw().to_string(),
+                    quote!(#name::#variant_ident { #field_ident: value, .. }),
+                ),
+                None => {
+                    let skipped = (0..index).map(|_| quote!(_));
+                    (index.to_string(), quote!(#name::#variant_ident(#(#skipped,)* value, ..)))
+                }
+            };
+
+            errors.collect(field_display_name(field, &fallback_name)).map(|display_name| {
+                let path_type = Ident::new(&format!("__Path{variant_ident}{index}"), Span::mixed_site());
+
+                EnumVariantField {
+                    ty: field.ty.clone(),
+                    display_name,
+                    pattern,
+                    path_type,
+                }
+            })
+        }
+        _ => None,
+    };
+
+    reject_remaining_attributes(&field.attrs, &mut errors);
+    errors.finish().map(|_| result)
 }
 
 /// Generate the body of `to_element` or `to_element_mut`.

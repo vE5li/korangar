@@ -1,18 +1,16 @@
-#![feature(box_into_inner)]
-
 mod element;
 mod helper;
 mod utils;
 mod window;
 
-use proc_macro::TokenStream as InterfaceTokenStream;
+use proc_macro::TokenStream;
 use syn::{Data, DeriveInput, Error, parse_macro_input};
 
 use self::element::*;
 use self::window::*;
 
 #[proc_macro_derive(StateElement, attributes(name, hidden_element, impl_for))]
-pub fn derive_state_element(token_stream: InterfaceTokenStream) -> InterfaceTokenStream {
+pub fn derive_state_element(token_stream: TokenStream) -> TokenStream {
     let DeriveInput {
         ident,
         attrs,
@@ -34,7 +32,7 @@ pub fn derive_state_element(token_stream: InterfaceTokenStream) -> InterfaceToke
 }
 
 #[proc_macro_derive(StateWindow, attributes(name, hidden_element, window_title, window_class, impl_for))]
-pub fn derive_state_window(token_stream: InterfaceTokenStream) -> InterfaceTokenStream {
+pub fn derive_state_window(token_stream: TokenStream) -> TokenStream {
     let DeriveInput {
         ident,
         attrs,

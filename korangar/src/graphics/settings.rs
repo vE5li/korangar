@@ -7,6 +7,7 @@ use korangar_interface::element::StateElement;
 use serde::{Deserialize, Serialize};
 
 use crate::graphics::ScreenSize;
+#[cfg(feature = "debug")]
 use crate::state::ClientState;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, StateElement)]

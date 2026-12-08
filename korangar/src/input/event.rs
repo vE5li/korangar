@@ -3,7 +3,7 @@ use cgmath::Vector2;
 #[cfg(feature = "debug")]
 use korangar_debug::profiling::FrameMeasurement;
 use korangar_interface::event::{ClickHandler, Event, EventQueue};
-use korangar_networking::{InventoryItem, ShopItem};
+use korangar_networking::{InventoryItem, MessageChannel, ShopItem};
 use ragnarok_packets::{
     AccountId, BuyOrSellOption, CharacterId, CharacterServerInformation, EntityId, HotbarSlot, ShopId, SkillId, SoldItemInformation,
     StatUpType, TilePosition,
@@ -140,6 +140,16 @@ pub enum InputEvent {
         /// Text of the message.
         text: String,
     },
+    /// Select a chat tab by index.
+    SelectChatTab { index: usize },
+    /// Create a new chat tab.
+    CreateChatTab,
+    /// Close a chat tab. The general tab cannot be closed.
+    CloseChatTab { index: usize },
+    /// Toggle a channel in the selected tab's filter.
+    ToggleChatChannel { channel: MessageChannel },
+    /// Move to the next or previous chat tab.
+    CycleChatTab { backwards: bool },
     /// Action for the "Next"-button in a dialog.
     NextDialog {
         /// Id of the NPC the player is in a dialog with.

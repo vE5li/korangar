@@ -223,6 +223,14 @@ impl InputSystem {
         &self.keys[key_code as usize]
     }
 
+    pub fn handle_chat_tab_shortcut(&self, events: &mut Vec<InputEvent>) {
+        if self.control_down() && self.get_key(KeyCode::Tab).pressed() {
+            events.push(InputEvent::CycleChatTab {
+                backwards: self.shift_down(),
+            });
+        }
+    }
+
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     pub fn handle_keyboard_input(
         &mut self,

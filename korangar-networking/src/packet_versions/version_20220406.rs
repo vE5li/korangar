@@ -9,8 +9,8 @@ use ragnarok_packets::*;
 use crate::event::{NetworkEventList, NoNetworkEvents};
 use crate::items::ItemQuantity;
 use crate::{
-    CharacterServerLoginData, HotkeyState, InventoryItem, InventoryItemDetails, LoginServerLoginData, MessageColor, NetworkEvent,
-    NoMetadata, ShopItem, UnifiedCharacterSelectionFailedReason, UnifiedLoginFailedReason,
+    CharacterServerLoginData, HotkeyState, InventoryItem, InventoryItemDetails, LoginServerLoginData, MessageChannel, MessageColor,
+    NetworkEvent, NoMetadata, ShopItem, UnifiedCharacterSelectionFailedReason, UnifiedLoginFailedReason,
 };
 
 pub fn register_login_server_packets<Callback>(
@@ -207,6 +207,7 @@ where
     packet_handler.register(|packet: BroadcastMessagePacket| NetworkEvent::ChatMessage {
         text: packet.message,
         color: MessageColor::Broadcast,
+        channel: MessageChannel::Shout,
     })?;
     packet_handler.register(|packet: Broadcast2MessagePacket| {
         // Drop the alpha channel because it might be 0.
@@ -218,6 +219,7 @@ where
         NetworkEvent::ChatMessage {
             text: packet.message,
             color,
+            channel: MessageChannel::Shout,
         }
     })?;
     packet_handler.register(|packet: OverheadMessagePacket| {
@@ -225,11 +227,13 @@ where
         NetworkEvent::ChatMessage {
             text: packet.message,
             color: MessageColor::Broadcast,
+            channel: MessageChannel::Public,
         }
     })?;
     packet_handler.register(|packet: ServerMessagePacket| NetworkEvent::ChatMessage {
         text: packet.message,
         color: MessageColor::Server,
+        channel: MessageChannel::System,
     })?;
     packet_handler.register_noop::<MessageTablePacket>()?;
     packet_handler.register(|packet: EntityMessagePacket| {
@@ -242,6 +246,7 @@ where
         NetworkEvent::ChatMessage {
             text: packet.message,
             color,
+            channel: MessageChannel::Public,
         }
     })?;
     packet_handler.register(|packet: DisplayEmotionPacket| NetworkEvent::DisplayEmotion {
@@ -600,6 +605,7 @@ where
             return vec![NetworkEvent::ChatMessage {
                 text: "Failed to pick up item.".to_string(),
                 color: MessageColor::Error,
+                channel: MessageChannel::System,
             }];
         }
 
@@ -777,6 +783,7 @@ where
         RestartResponseStatus::Nothing => NetworkEvent::ChatMessage {
             text: "Failed to log out.".to_string(),
             color: MessageColor::Error,
+            channel: MessageChannel::System,
         },
     })?;
     packet_handler.register(|packet: DisconnectResponsePacket| match packet.result {
@@ -784,6 +791,7 @@ where
         DisconnectResponseStatus::Wait10Seconds => NetworkEvent::ChatMessage {
             text: "Please wait 10 seconds before trying to log out.".to_string(),
             color: MessageColor::Error,
+            channel: MessageChannel::System,
         },
     })?;
     packet_handler.register_noop::<UseSkillSuccessPacket>()?;
@@ -825,6 +833,7 @@ where
         let mut events = vec![NetworkEvent::ChatMessage {
             text,
             color: MessageColor::Information,
+            channel: MessageChannel::System,
         }];
 
         if matches!(packet.result, FriendRequestResult::Accepted) {

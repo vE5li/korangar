@@ -61,8 +61,8 @@ use korangar_debug::profiling::Profiler;
 use korangar_interface::Interface;
 use korangar_interface::layout::MouseButton;
 use korangar_networking::{
-    DisconnectReason, HotkeyState, LoginServerLoginData, MessageColor, NetworkEvent, NetworkEventBuffer, NetworkingSystem, SellItem,
-    SupportedPacketVersion,
+    DisconnectReason, HotkeyState, LoginServerLoginData, MessageChannel, MessageColor, NetworkEvent, NetworkEventBuffer, NetworkingSystem,
+    SellItem, SupportedPacketVersion,
 };
 #[cfg(feature = "debug")]
 use networking::{PacketHistory, PacketHistoryCallback};
@@ -111,7 +111,8 @@ use crate::loaders::*;
 use crate::renderer::{AlignHorizontal, DebugMarkerRenderer};
 use crate::renderer::{EffectRenderer, GameInterfaceRenderer};
 use crate::settings::{
-    GameSettingsPathExt, GraphicsSettings, IN_GAME_THEMES_PATH, LightingMode, MENU_THEMES_PATH, ServiceSettingsPathExt, WORLD_THEMES_PATH,
+    ChatTabSettings, GameSettingsPathExt, GraphicsSettings, IN_GAME_THEMES_PATH, LightingMode, MAX_CHAT_TABS, MENU_THEMES_PATH,
+    ServiceSettingsPathExt, WORLD_THEMES_PATH,
 };
 use crate::state::character_slots::CharacterSlots;
 use crate::state::skills::{LearnedSkill, SkillTreeLayoutPathExt, bring_skill_to_level};
@@ -308,6 +309,107 @@ fn default_dx12_compiler() -> Dx12Compiler {
 }
 
 impl Client {
+    fn add_chat_message(state: &mut State<ClientState>, message: ChatMessage) {
+        const MAX_CHAT_MESSAGES: usize = 2000;
+
+        let channel = message.channel;
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+
+        let messages = state.follow_mut(client_state().chat_messages());
+        if messages.len() >= MAX_CHAT_MESSAGES {
+            messages.remove(0);
+        }
+        messages.push(message);
+
+        for (index, tab) in state
+            .follow_mut(client_state().interface_settings().chat_tabs())
+            .iter_mut()
+            .enumerate()
+        {
+            if index != active_tab && tab.accepts(channel) {
+                tab.unread_count = tab.unread_count.saturating_add(1);
+            }
+        }
+    }
+
+    fn select_chat_tab(state: &mut State<ClientState>, index: usize) {
+        let tab_count = state.follow(client_state().interface_settings().chat_tabs()).len();
+        if index >= tab_count {
+            return;
+        }
+
+        *state.follow_mut(client_state().chat_window().active_tab()) = index;
+        state.follow_mut(client_state().interface_settings().chat_tabs())[index].unread_count = 0;
+    }
+
+    fn create_chat_tab(state: &mut State<ClientState>) {
+        let index = {
+            let tabs = state.follow_mut(client_state().interface_settings().chat_tabs());
+            if tabs.len() >= MAX_CHAT_TABS {
+                return;
+            }
+
+            let mut number = 2;
+            let title = loop {
+                let candidate = format!("Tab {number}");
+                if !tabs.iter().any(|tab| tab.title == candidate) {
+                    break candidate;
+                }
+                number += 1;
+            };
+            let index = tabs.len();
+            tabs.push(ChatTabSettings::new(title));
+            index
+        };
+        *state.follow_mut(client_state().chat_window().active_tab()) = index;
+        state.follow(client_state().interface_settings()).save();
+    }
+
+    fn close_chat_tab(state: &mut State<ClientState>, index: usize) {
+        {
+            let tabs = state.follow_mut(client_state().interface_settings().chat_tabs());
+            if index == 0 || index >= tabs.len() {
+                return;
+            }
+
+            tabs.remove(index);
+        }
+
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+        let next_active_tab = if active_tab >= index {
+            active_tab.saturating_sub(1)
+        } else {
+            active_tab
+        };
+        *state.follow_mut(client_state().chat_window().active_tab()) = next_active_tab;
+        state.follow_mut(client_state().interface_settings().chat_tabs())[next_active_tab].unread_count = 0;
+        state.follow(client_state().interface_settings()).save();
+    }
+
+    fn toggle_chat_channel(state: &mut State<ClientState>, channel: MessageChannel) {
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+        let tabs = state.follow_mut(client_state().interface_settings().chat_tabs());
+        if let Some(tab) = tabs.get_mut(active_tab) {
+            tab.toggle_channel(channel);
+        }
+        state.follow(client_state().interface_settings()).save();
+    }
+
+    fn cycle_chat_tab(state: &mut State<ClientState>, backwards: bool) {
+        let tab_count = state.follow(client_state().interface_settings().chat_tabs()).len();
+        if tab_count == 0 {
+            return;
+        }
+
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+        let next_tab = if backwards {
+            active_tab.wrapping_add(tab_count).wrapping_sub(1) % tab_count
+        } else {
+            active_tab.wrapping_add(1) % tab_count
+        };
+        Self::select_chat_tab(state, next_tab);
+    }
+
     pub fn init(sync_cache: bool) -> Option<Self> {
         // We start a frame so that functions trying to start a measurement don't panic.
         #[cfg(feature = "debug")]
@@ -1296,8 +1398,11 @@ impl Client {
                         // be open while the player is selected.
                         this_player().manually_asserted().job_level(),
                     ));
-                    self.interface
-                        .open_window(ChatWindow::new(client_state().chat_window(), client_state().chat_messages()));
+                    self.interface.open_window(ChatWindow::new(
+                        client_state().chat_window(),
+                        client_state().chat_messages(),
+                        client_state().interface_settings(),
+                    ));
                     self.interface.open_window(HotbarWindow::new(
                         client_state().hotbar().skills(),
                         client_state().skill_tree().skills(),
@@ -1545,10 +1650,8 @@ impl Client {
                 NetworkEvent::UpdateClientTick { client_tick, received_at } => {
                     self.game_timer.set_client_tick(client_tick, received_at);
                 }
-                NetworkEvent::ChatMessage { text, color } => {
-                    self.client_state
-                        .follow_mut(client_state().chat_messages())
-                        .push(ChatMessage::new(text, color));
+                NetworkEvent::ChatMessage { text, color, channel } => {
+                    Self::add_chat_message(&mut self.client_state, ChatMessage::new(text, color, channel));
                 }
                 NetworkEvent::UpdateEntityDetails { entity_id, name } => {
                     let entity = self
@@ -1744,9 +1847,10 @@ impl Client {
                 } => {
                     let name = self.library.get::<ItemName>(ItemNameKey { item_id, is_identified }).to_string();
                     let message = format!("You got {name} ({quantity}).");
-                    self.client_state
-                        .follow_mut(client_state().chat_messages())
-                        .push(ChatMessage::new(message, MessageColor::Information));
+                    Self::add_chat_message(
+                        &mut self.client_state,
+                        ChatMessage::new(message, MessageColor::Information, MessageChannel::ItemLog),
+                    );
                 }
                 NetworkEvent::InventoryItemRemoved { index, amount, .. } => {
                     self.client_state.follow_mut(client_state().inventory()).remove_item(index, amount);
@@ -1984,9 +2088,10 @@ impl Client {
                         self.interface.close_window_with_class(WindowClass::BuyCart);
                     }
                     BuyShopItemsResult::Error => {
-                        self.client_state
-                            .follow_mut(client_state().chat_messages())
-                            .push(ChatMessage::new("Failed to buy items".to_owned(), MessageColor::Error));
+                        Self::add_chat_message(
+                            &mut self.client_state,
+                            ChatMessage::new("Failed to buy items".to_owned(), MessageColor::Error, MessageChannel::System),
+                        );
                     }
                 },
                 NetworkEvent::SellItemList { items } => {
@@ -2035,9 +2140,10 @@ impl Client {
                         self.interface.close_window_with_class(WindowClass::SellCart);
                     }
                     SellItemsResult::Error => {
-                        self.client_state
-                            .follow_mut(client_state().chat_messages())
-                            .push(ChatMessage::new("Failed to sell items".to_owned(), MessageColor::Error));
+                        Self::add_chat_message(
+                            &mut self.client_state,
+                            ChatMessage::new("Failed to sell items".to_owned(), MessageColor::Error, MessageChannel::System),
+                        );
                     }
                 },
                 NetworkEvent::AttackFailed {
@@ -2117,6 +2223,9 @@ impl Client {
                 #[cfg(feature = "debug")]
                 *self.client_state.follow(client_state().render_options().use_debug_camera()),
             );
+        }
+        if self.interface.is_window_with_class_open(WindowClass::Chat) {
+            self.input_system.handle_chat_tab_shortcut(&mut self.input_event_buffer);
         }
 
         for event in self.input_event_buffer.drain(..) {
@@ -2277,6 +2386,11 @@ impl Client {
                 }
                 InputEvent::CloseTopWindow => self.interface.close_top_window(&self.client_state),
                 InputEvent::ToggleShowInterface => self.show_interface = !self.show_interface,
+                InputEvent::SelectChatTab { index } => Self::select_chat_tab(&mut self.client_state, index),
+                InputEvent::CreateChatTab => Self::create_chat_tab(&mut self.client_state),
+                InputEvent::CloseChatTab { index } => Self::close_chat_tab(&mut self.client_state, index),
+                InputEvent::ToggleChatChannel { channel } => Self::toggle_chat_channel(&mut self.client_state, channel),
+                InputEvent::CycleChatTab { backwards } => Self::cycle_chat_tab(&mut self.client_state, backwards),
                 InputEvent::SelectCharacter { slot } => {
                     let slot_count = self.client_state.follow(client_state().character_slots()).get_slot_count();
 

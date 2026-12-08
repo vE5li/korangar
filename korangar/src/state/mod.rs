@@ -22,7 +22,7 @@ use korangar_interface::element::StateElement;
 use korangar_interface::layout::tooltip::TooltipTheme;
 use korangar_interface::theme::ThemePathGetter;
 use korangar_interface::window::{StateWindow, WindowTheme};
-use korangar_networking::{MessageColor, SellItem, ShopItem};
+use korangar_networking::{MessageChannel, MessageColor, SellItem, ShopItem};
 use localization::Localization;
 #[cfg(feature = "debug")]
 use ragnarok_formats::map::{EffectSource, LightSource, MapData, SoundSource};
@@ -71,11 +71,13 @@ pub struct ChatMessage {
     pub text: String,
     /// Color of the message.
     pub color: MessageColor,
+    /// Channel used to filter this message.
+    pub channel: MessageChannel,
 }
 
 impl ChatMessage {
-    pub fn new(text: String, color: MessageColor) -> Self {
-        Self { text, color }
+    pub fn new(text: String, color: MessageColor, channel: MessageChannel) -> Self {
+        Self { text, color, channel }
     }
 }
 
@@ -300,7 +302,7 @@ impl ClientState {
                 "Welcome to ^ff8800Korangar^000000 version ^ff8800{}^000000!",
                 env!("CARGO_PKG_VERSION")
             );
-            let chat_messages = vec![ChatMessage::new(welcome_string, MessageColor::Server)];
+            let chat_messages = vec![ChatMessage::new(welcome_string, MessageColor::Server, MessageChannel::System)];
 
             let chat_window = ChatWindowState::default();
         });

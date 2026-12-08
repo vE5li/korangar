@@ -159,6 +159,14 @@ pub struct Localization {
     menu_button_text: String,
     chat_window_title: String,
     chat_text_box_message: String,
+    chat_channel_public: String,
+    chat_channel_shout: String,
+    chat_channel_party: String,
+    chat_channel_guild: String,
+    chat_channel_whisper: String,
+    chat_channel_system: String,
+    chat_channel_item_log: String,
+    chat_channel_battle_log: String,
     audio_settings_window_title: String,
     mute_audio_on_focus_loss_button_text: String,
     create_character_window_title: String,
@@ -212,6 +220,19 @@ pub struct Localization {
 }
 
 impl Localization {
+    pub fn chat_channel_labels(&self) -> [&str; 8] {
+        [
+            &self.chat_channel_public,
+            &self.chat_channel_shout,
+            &self.chat_channel_party,
+            &self.chat_channel_guild,
+            &self.chat_channel_whisper,
+            &self.chat_channel_system,
+            &self.chat_channel_item_log,
+            &self.chat_channel_battle_log,
+        ]
+    }
+
     /// Save the localization to a file based on the provided language.
     // TODO: Currently this will just save to the file system but we might want to
     // save using the `GameFileLoader` instead.

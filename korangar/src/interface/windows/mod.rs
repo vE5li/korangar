@@ -51,7 +51,7 @@ pub use self::cache::WindowCache;
 pub use self::character_creation::CharacterCreationWindow;
 pub use self::character_overview::CharacterOverviewWindow;
 pub use self::character_selection::CharacterSelectionWindow;
-pub use self::chat::{ChatTextBox, ChatWindow, ChatWindowState};
+pub use self::chat::{ChatTextBox, ChatWindow, ChatWindowState, ChatWindowStatePathExt};
 #[cfg(feature = "debug")]
 pub use self::commands::CommandsWindow;
 pub use self::description::DescriptionWindow;

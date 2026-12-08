@@ -90,11 +90,13 @@ pub enum InputEvent {
     CloseTopWindow,
     /// Toggle if the user interface should be rendered or not.
     ToggleShowInterface,
-    /// Select a character to start playing.
+    /// Highlight a character or empty slot in the selection screen.
     SelectCharacter {
         /// Slot that the selected character is in.
         slot: usize,
     },
+    /// Enter the game with the currently highlighted character.
+    EnterSelectedCharacter,
     /// Open a window to create a new character.
     OpenCharacterCreationWindow {
         /// Slot in which to create the new character.

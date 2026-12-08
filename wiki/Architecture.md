@@ -156,6 +156,7 @@ in `src/state/localization/`.
 | Add a tooltip | `lay_out` of the component |
 | Add a click or right click action | A handler in the component, then `src/input/event.rs` and `src/lib.rs` |
 | Add a window | `src/interface/windows/` |
+| Change character selection | `src/interface/windows/character_selection.rs` and [Character selection](Character-selection.md) |
 | Change colors or sizes | `src/state/theme/interface.rs` |
 | Handle a new server packet | `korangar-networking`, then the network events in `src/lib.rs` |
 

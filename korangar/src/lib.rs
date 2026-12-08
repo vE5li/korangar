@@ -1161,9 +1161,15 @@ impl Client {
                 NetworkEvent::CharacterList { characters } => {
                     self.audio_engine.play_sound_effect(self.main_menu_click_sound_effect);
 
-                    self.client_state
-                        .follow_mut(client_state().character_slots())
-                        .set_characters(characters);
+                    let selected_slot = {
+                        let character_slots = self.client_state.follow_mut(client_state().character_slots());
+                        character_slots.set_characters(characters);
+
+                        character_slots
+                            .first_occupied_slot()
+                            .or_else(|| (character_slots.get_slot_count() > 0).then_some(0))
+                    };
+                    *self.client_state.follow_mut(client_state().selected_character_slot()) = selected_slot;
 
                     if !self.interface.is_window_with_class_open(WindowClass::CharacterSelection) {
                         // TODO: this will do one unnecessary restore_focus. check
@@ -1178,6 +1184,8 @@ impl Client {
                         self.interface.open_window(CharacterSelectionWindow::new(
                             client_state().character_slots(),
                             client_state().switch_request(),
+                            client_state().selected_character_slot(),
+                            self.library.job_names(),
                         ));
                     }
                 }
@@ -2221,7 +2229,22 @@ impl Client {
                 InputEvent::CloseTopWindow => self.interface.close_top_window(&self.client_state),
                 InputEvent::ToggleShowInterface => self.show_interface = !self.show_interface,
                 InputEvent::SelectCharacter { slot } => {
-                    let _ = self.networking_system.select_character(slot);
+                    let slot_count = self.client_state.follow(client_state().character_slots()).get_slot_count();
+
+                    if slot < slot_count {
+                        *self.client_state.follow_mut(client_state().selected_character_slot()) = Some(slot);
+                    }
+                }
+                InputEvent::EnterSelectedCharacter => {
+                    if let Some(slot) = *self.client_state.follow(client_state().selected_character_slot())
+                        && self
+                            .client_state
+                            .follow(client_state().character_slots())
+                            .get_character(slot)
+                            .is_some()
+                    {
+                        let _ = self.networking_system.select_character(slot);
+                    }
                 }
                 InputEvent::OpenCharacterCreationWindow { slot } => {
                     // Clear the name before opening the window.
@@ -2815,6 +2838,8 @@ impl Client {
                             self.interface.open_window(CharacterSelectionWindow::new(
                                 client_state().character_slots(),
                                 client_state().switch_request(),
+                                client_state().selected_character_slot(),
+                                self.library.job_names(),
                             ));
 
                             self.start_camera.set_focus_point(START_CAMERA_FOCUS_POINT);

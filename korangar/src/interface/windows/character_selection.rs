@@ -1,12 +1,18 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use character_slot_preview::{CharacterSlotPreview, CharacterSlotPreviewHandler, OverlayHandler};
 use korangar_interface::element::store::{ElementStore, ElementStoreMut};
 use korangar_interface::element::{BaseLayoutInfo, Element};
 use korangar_interface::layout::{Resolvers, WindowLayout, with_single_resolver};
 use korangar_interface::window::{CustomWindow, Window};
-use rust_state::{Path, State};
+use ragnarok_packets::{CharacterInformation, JobId};
+use rust_state::{Path, PathExt, Selector, State};
 
+use crate::graphics::Color;
 use crate::input::InputEvent;
 use crate::interface::windows::WindowClass;
+use crate::loaders::OverflowBehavior;
 use crate::state::character_slots::{CharacterSlots, CharacterSlotsExt};
 use crate::state::localization::LocalizationPathExt;
 use crate::state::theme::InterfaceThemeType;
@@ -14,7 +20,9 @@ use crate::state::{ClientState, ClientStatePathExt, client_state};
 
 mod character_slot_preview {
     use std::cell::{Cell, UnsafeCell};
+    use std::collections::HashMap;
     use std::fmt::Display;
+    use std::sync::Arc;
 
     use korangar_interface::element::store::{ElementStore, ElementStoreMut};
     use korangar_interface::element::{BaseLayoutInfo, Element};
@@ -22,7 +30,7 @@ mod character_slot_preview {
     use korangar_interface::layout::alignment::{HorizontalAlignment, VerticalAlignment};
     use korangar_interface::layout::tooltip::TooltipExt;
     use korangar_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
-    use ragnarok_packets::{CharacterInformation, CharacterInformationPathExt};
+    use ragnarok_packets::{CharacterInformation, CharacterInformationPathExt, JobId};
     use rust_state::{ManuallyAssertExt, Path, State};
 
     use crate::graphics::{Color, CornerDiameter, ScreenPosition, ScreenSize, ShadowPadding};
@@ -115,18 +123,22 @@ mod character_slot_preview {
     //     pub background_color: ClientState,
     // }
 
-    pub struct CharacterSlotPreview<P, M, B> {
+    pub struct CharacterSlotPreview<P, M, B, S> {
         character_information: P,
         switch_request: M,
+        selected_slot: S,
+        job_names: Arc<HashMap<JobId, String>>,
         click_handler: CharacterSlotPreviewHandler<B>,
         overlay_handler: OverlayHandler<M, P>,
         slot: usize,
     }
 
-    impl<P, M, B> CharacterSlotPreview<P, M, B> {
+    impl<P, M, B, S> CharacterSlotPreview<P, M, B, S> {
         pub fn new(
             character_information: P,
             switch_request: M,
+            selected_slot: S,
+            job_names: Arc<HashMap<JobId, String>>,
             click_handler: CharacterSlotPreviewHandler<B>,
             overlay_handler: OverlayHandler<M, P>,
             slot: usize,
@@ -134,6 +146,8 @@ mod character_slot_preview {
             Self {
                 character_information,
                 switch_request,
+                selected_slot,
+                job_names,
                 click_handler,
                 overlay_handler,
                 slot,
@@ -141,11 +155,12 @@ mod character_slot_preview {
         }
     }
 
-    impl<P, M, B> Element<ClientState> for CharacterSlotPreview<P, M, B>
+    impl<P, M, B, S> Element<ClientState> for CharacterSlotPreview<P, M, B, S>
     where
         P: Path<ClientState, CharacterInformation, false>,
         M: Path<ClientState, Option<usize>>,
         B: Path<ClientState, Option<usize>>,
+        S: Path<ClientState, Option<usize>>,
     {
         type LayoutInfo = BaseLayoutInfo;
 
@@ -156,7 +171,7 @@ mod character_slot_preview {
             resolvers: &mut dyn Resolvers<ClientState>,
         ) -> Self::LayoutInfo {
             with_single_resolver(resolvers, |resolver| {
-                let area = resolver.with_height(180.0);
+                let area = resolver.with_height(142.0);
 
                 self.overlay_handler.set_position_size(
                     ScreenPosition {
@@ -233,6 +248,7 @@ mod character_slot_preview {
 
             if let Some(character_information) = state.try_get(&self.character_information) {
                 let is_hoverered = layout_info.area.check().run(layout);
+                let is_selected = *state.get(&self.selected_slot) == Some(self.slot);
 
                 let background_color = match is_hoverered {
                     true => Color::monochrome_u8(110),
@@ -242,8 +258,16 @@ mod character_slot_preview {
                     layout_info.area,
                     CornerDiameter::uniform(25.0),
                     background_color,
-                    Color::rgba_u8(0, 0, 0, 100),
-                    ShadowPadding::diagonal(2.0, 5.0),
+                    if is_selected {
+                        Color::rgb_u8(255, 195, 80)
+                    } else {
+                        Color::rgba_u8(0, 0, 0, 100)
+                    },
+                    if is_selected {
+                        ShadowPadding::diagonal(3.0, 7.0)
+                    } else {
+                        ShadowPadding::diagonal(2.0, 5.0)
+                    },
                 );
 
                 layout.add_text(
@@ -307,7 +331,7 @@ mod character_slot_preview {
 
                 layout.add_text(
                     layout_info.area,
-                    "Map",
+                    "Job",
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
@@ -318,11 +342,10 @@ mod character_slot_preview {
 
                 layout.add_text(
                     layout_info.area,
-                    // TODO: Replace with a map name lookup
-                    character_information
-                        .map_name
-                        .strip_suffix(".gat")
-                        .unwrap_or(&character_information.map_name),
+                    self.job_names
+                        .get(&character_information.job_id)
+                        .map(String::as_str)
+                        .unwrap_or("Unknown job"),
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
@@ -342,6 +365,7 @@ mod character_slot_preview {
                 }
             } else {
                 let is_hoverered = layout_info.area.check().run(layout);
+                let is_selected = *state.get(&self.selected_slot) == Some(self.slot);
 
                 let background_color = match is_hoverered {
                     true => Color::monochrome_u8(55),
@@ -351,23 +375,42 @@ mod character_slot_preview {
                     layout_info.area,
                     CornerDiameter::uniform(25.0),
                     background_color,
-                    Color::rgba_u8(0, 0, 0, 100),
-                    ShadowPadding::diagonal(2.0, 5.0),
+                    if is_selected {
+                        Color::rgb_u8(255, 195, 80)
+                    } else {
+                        Color::rgba_u8(0, 0, 0, 100)
+                    },
+                    if is_selected {
+                        ShadowPadding::diagonal(3.0, 7.0)
+                    } else {
+                        ShadowPadding::diagonal(2.0, 5.0)
+                    },
                 );
 
                 layout.add_text(
                     layout_info.area,
-                    "Create Character",
+                    "＋",
+                    FontSize(28.0),
+                    if is_selected { Color::WHITE } else { Color::monochrome_u8(85) },
+                    Color::rgb_u8(255, 160, 60),
+                    HorizontalAlignment::Center { offset: 0.0, border: 5.0 },
+                    VerticalAlignment::Center { offset: -18.0 },
+                    OverflowBehavior::Shrink,
+                );
+
+                layout.add_text(
+                    layout_info.area,
+                    "Available slot",
                     FontSize(14.0),
                     Color::monochrome_u8(85),
                     Color::rgb_u8(255, 160, 60),
                     HorizontalAlignment::Center { offset: 0.0, border: 5.0 },
-                    VerticalAlignment::Center { offset: 0.0 },
+                    VerticalAlignment::Center { offset: 20.0 },
                     OverflowBehavior::Shrink,
                 );
 
                 if is_hoverered {
-                    layout.register_click_handler(MouseButton::Left, &self.click_handler.create_character);
+                    layout.register_click_handler(MouseButton::Left, &self.click_handler.select_character);
                 }
             }
         }
@@ -418,16 +461,6 @@ mod character_slot_preview {
         }
     }
 
-    struct CreateCharacter {
-        slot: usize,
-    }
-
-    impl ClickHandler<ClientState> for CreateCharacter {
-        fn handle_click(&self, _: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
-            queue.queue(InputEvent::OpenCharacterCreationWindow { slot: self.slot });
-        }
-    }
-
     struct CancelSwitch<P> {
         switch_request: P,
     }
@@ -464,7 +497,6 @@ mod character_slot_preview {
 
     pub struct CharacterSlotPreviewHandler<P> {
         select_character: SelectCharacter,
-        create_character: CreateCharacter,
         cancel_switch: CancelSwitch<P>,
         request_switch: RequestSwitch<P>,
         base_level_str: PartialEqDisplayStr<i16>,
@@ -478,7 +510,6 @@ mod character_slot_preview {
         pub fn new(switch_request: P, slot: usize) -> Self {
             Self {
                 select_character: SelectCharacter { slot },
-                create_character: CreateCharacter { slot },
                 cancel_switch: CancelSwitch { switch_request },
                 request_switch: RequestSwitch { switch_request, slot },
                 base_level_str: PartialEqDisplayStr::new(),
@@ -488,24 +519,47 @@ mod character_slot_preview {
     }
 }
 
-pub struct CharacterSelectionWindow<C, M> {
-    character_slots: C,
-    switch_request: M,
+fn selected_character_text<C, S, F>(character_slots: C, selected_slot: S, display: F) -> impl Selector<ClientState, String>
+where
+    C: Path<ClientState, CharacterSlots> + Copy + 'static,
+    S: Path<ClientState, Option<usize>> + Copy + 'static,
+    F: Fn(&CharacterInformation) -> String + 'static,
+{
+    use korangar_interface::prelude::ComputedSelector;
+
+    ComputedSelector::new_default(move |state: &ClientState| {
+        let selected_slot = *selected_slot.follow_safe(state);
+
+        selected_slot
+            .and_then(|slot| character_slots.follow_safe(state).get_character(slot))
+            .map(&display)
+            .unwrap_or_else(|| "—".to_owned())
+    })
 }
 
-impl<C, M> CharacterSelectionWindow<C, M> {
-    pub fn new(characters: C, switch_request: M) -> Self {
+pub struct CharacterSelectionWindow<C, M, S> {
+    character_slots: C,
+    switch_request: M,
+    selected_slot: S,
+    job_names: Arc<HashMap<JobId, String>>,
+}
+
+impl<C, M, S> CharacterSelectionWindow<C, M, S> {
+    pub fn new(characters: C, switch_request: M, selected_slot: S, job_names: HashMap<JobId, String>) -> Self {
         Self {
             character_slots: characters,
             switch_request,
+            selected_slot,
+            job_names: Arc::new(job_names),
         }
     }
 }
 
-impl<C, M> CustomWindow<ClientState> for CharacterSelectionWindow<C, M>
+impl<C, M, S> CustomWindow<ClientState> for CharacterSelectionWindow<C, M, S>
 where
-    C: Path<ClientState, CharacterSlots>,
-    M: Path<ClientState, Option<usize>>,
+    C: Path<ClientState, CharacterSlots> + Copy + 'static,
+    M: Path<ClientState, Option<usize>> + Copy + 'static,
+    S: Path<ClientState, Option<usize>> + Copy + 'static,
 {
     fn window_class() -> Option<WindowClass> {
         Some(WindowClass::CharacterSelection)
@@ -514,23 +568,28 @@ where
     fn to_window<'a>(self) -> impl Window<ClientState> + 'a {
         use korangar_interface::prelude::*;
 
-        type RowLayoutInfo = (BaseLayoutInfo, BaseLayoutInfo, BaseLayoutInfo, BaseLayoutInfo, BaseLayoutInfo);
+        type RowLayoutInfo = (BaseLayoutInfo, BaseLayoutInfo, BaseLayoutInfo);
 
-        struct CharacterWrapper<C, M> {
+        struct CharacterWrapper<C, M, S> {
             character_slots: C,
             switch_request: M,
+            selected_slot: S,
+            job_names: Arc<HashMap<JobId, String>>,
             item_boxes: Vec<Box<dyn Element<ClientState, LayoutInfo = RowLayoutInfo>>>,
         }
 
-        impl<C, M> CharacterWrapper<C, M>
+        impl<C, M, S> CharacterWrapper<C, M, S>
         where
-            C: Path<ClientState, CharacterSlots>,
-            M: Path<ClientState, Option<usize>>,
+            C: Path<ClientState, CharacterSlots> + Copy,
+            M: Path<ClientState, Option<usize>> + Copy,
+            S: Path<ClientState, Option<usize>> + Copy,
         {
-            fn new(character_slots: C, switch_request: M) -> Self {
+            fn new(character_slots: C, switch_request: M, selected_slot: S, job_names: Arc<HashMap<JobId, String>>) -> Self {
                 Self {
                     character_slots,
                     switch_request,
+                    selected_slot,
+                    job_names,
                     item_boxes: Vec::new(),
                 }
             }
@@ -539,20 +598,25 @@ where
                 let character_slots = state.get(&self.character_slots);
                 let slot_count = character_slots.get_slot_count();
 
-                // FIX: Very broken check
-                if self.item_boxes.len() != slot_count / 5 {
+                let row_count = slot_count.div_ceil(3);
+
+                if self.item_boxes.len() != row_count {
                     self.item_boxes.clear();
 
-                    for row in 0..slot_count / 5 {
-                        let slot = row * 5;
+                    for row in 0..row_count {
+                        let slot = row * 3;
                         let path = self.character_slots;
+                        let selected_slot = self.selected_slot;
+                        let job_names = self.job_names.clone();
 
                         self.item_boxes.push(Box::new(split! {
-                            gaps: 10.0,
+                            gaps: 8.0,
                             children: (
                                 CharacterSlotPreview::new(
                                     path.in_slot(slot),
                                     self.switch_request,
+                                    selected_slot,
+                                    job_names.clone(),
                                     CharacterSlotPreviewHandler::new(self.switch_request, slot),
                                     OverlayHandler::new(slot, self.switch_request, path.in_slot(slot)),
                                     slot,
@@ -560,6 +624,8 @@ where
                                 CharacterSlotPreview::new(
                                     path.in_slot(slot + 1),
                                     self.switch_request,
+                                    selected_slot,
+                                    job_names.clone(),
                                     CharacterSlotPreviewHandler::new(self.switch_request, slot + 1),
                                     OverlayHandler::new(slot + 1, self.switch_request, path.in_slot(slot + 1)),
                                     slot + 1,
@@ -567,23 +633,11 @@ where
                                 CharacterSlotPreview::new(
                                     path.in_slot(slot + 2),
                                     self.switch_request,
+                                    selected_slot,
+                                    job_names,
                                     CharacterSlotPreviewHandler::new(self.switch_request, slot + 2),
                                     OverlayHandler::new(slot + 2, self.switch_request, path.in_slot(slot + 2)),
                                     slot + 2,
-                                ),
-                                CharacterSlotPreview::new(
-                                    path.in_slot(slot + 3),
-                                    self.switch_request,
-                                    CharacterSlotPreviewHandler::new(self.switch_request, slot + 3),
-                                    OverlayHandler::new(slot + 3, self.switch_request, path.in_slot(slot + 3)),
-                                    slot + 3,
-                                ),
-                                CharacterSlotPreview::new(
-                                    path.in_slot(slot + 4),
-                                    self.switch_request,
-                                    CharacterSlotPreviewHandler::new(self.switch_request, slot + 4),
-                                    OverlayHandler::new(slot + 4, self.switch_request, path.in_slot(slot + 4)),
-                                    slot + 4,
                                 ),
                             )
                         }));
@@ -592,10 +646,11 @@ where
             }
         }
 
-        impl<C, M> Element<ClientState> for CharacterWrapper<C, M>
+        impl<C, M, S> Element<ClientState> for CharacterWrapper<C, M, S>
         where
-            C: Path<ClientState, CharacterSlots>,
-            M: Path<ClientState, Option<usize>>,
+            C: Path<ClientState, CharacterSlots> + Copy,
+            M: Path<ClientState, Option<usize>> + Copy,
+            S: Path<ClientState, Option<usize>> + Copy,
         {
             type LayoutInfo = Vec<RowLayoutInfo>;
 
@@ -634,20 +689,222 @@ where
             }
         }
 
+        let character_name = selected_character_text(self.character_slots, self.selected_slot, |character| character.name.clone());
+        let job_names = self.job_names.clone();
+        let job_name = selected_character_text(self.character_slots, self.selected_slot, move |character| {
+            job_names
+                .get(&character.job_id)
+                .cloned()
+                .unwrap_or_else(|| format!("Job {}", character.job_id.0))
+        });
+        let base_level = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.base_level.to_string()
+        });
+        let job_level = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.job_level.to_string()
+        });
+        let map_name = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.map_name.strip_suffix(".gat").unwrap_or(&character.map_name).to_owned()
+        });
+        let strength = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.strength.to_string()
+        });
+        let agility = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.agility.to_string()
+        });
+        let vitality = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.vitality.to_string()
+        });
+        let intelligence = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.intelligence.to_string()
+        });
+        let dexterity = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.dexterity.to_string()
+        });
+        let luck = selected_character_text(self.character_slots, self.selected_slot, |character| character.luck.to_string());
+        let maximum_health_points = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.maximum_health_points.to_string()
+        });
+        let maximum_spell_points = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.maximum_spell_points.to_string()
+        });
+        let zeny = selected_character_text(self.character_slots, self.selected_slot, |character| {
+            character.money.to_string()
+        });
+        let empty_slot_hint = ComputedSelector::new_default({
+            let character_slots = self.character_slots;
+            let selected_slot = self.selected_slot;
+            let hint_text = client_state().localization().character_selection_hint_text();
+            move |state: &ClientState| {
+                let selected = *selected_slot.follow_safe(state);
+                let is_empty = selected
+                    .and_then(|slot| character_slots.follow_safe(state).get_character(slot))
+                    .is_none();
+
+                if is_empty {
+                    hint_text.follow_safe(state).clone()
+                } else {
+                    String::new()
+                }
+            }
+        });
+
+        let enter_disabled = ComputedSelector::new_default({
+            let character_slots = self.character_slots;
+            let selected_slot = self.selected_slot;
+            move |state: &ClientState| {
+                (*selected_slot.follow_safe(state))
+                    .and_then(|slot| character_slots.follow_safe(state).get_character(slot))
+                    .is_none()
+            }
+        });
+        let delete_disabled = ComputedSelector::new_default({
+            let character_slots = self.character_slots;
+            let selected_slot = self.selected_slot;
+            move |state: &ClientState| {
+                (*selected_slot.follow_safe(state))
+                    .and_then(|slot| character_slots.follow_safe(state).get_character(slot))
+                    .is_none()
+            }
+        });
+        let create_disabled = ComputedSelector::new_default({
+            let character_slots = self.character_slots;
+            let selected_slot = self.selected_slot;
+            move |state: &ClientState| match *selected_slot.follow_safe(state) {
+                Some(slot) => character_slots.follow_safe(state).get_character(slot).is_some(),
+                None => true,
+            }
+        });
+
+        let enter_action = {
+            let character_slots = self.character_slots;
+            let selected_slot = self.selected_slot;
+            move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
+                let selected = *state.get(&selected_slot);
+
+                if selected
+                    .and_then(|slot| state.get(&character_slots).get_character(slot).map(|_| slot))
+                    .is_some()
+                {
+                    queue.queue(InputEvent::EnterSelectedCharacter);
+                }
+            }
+        };
+        let delete_action = {
+            let character_slots = self.character_slots;
+            let selected_slot = self.selected_slot;
+            move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
+                let selected = *state.get(&selected_slot);
+
+                if let Some(character_id) = selected.and_then(|slot| {
+                    state
+                        .get(&character_slots)
+                        .get_character(slot)
+                        .map(|character| character.character_id)
+                }) {
+                    queue.queue(InputEvent::DeleteCharacter { character_id });
+                }
+            }
+        };
+        let create_action = {
+            let character_slots = self.character_slots;
+            let selected_slot = self.selected_slot;
+            move |state: &State<ClientState>, queue: &mut EventQueue<ClientState>| {
+                let selected = *state.get(&selected_slot);
+
+                if let Some(slot) = selected
+                    && state.get(&character_slots).get_character(slot).is_none()
+                {
+                    queue.queue(InputEvent::OpenCharacterCreationWindow { slot });
+                }
+            }
+        };
+
+        macro_rules! detail_row {
+            ($label:expr, $value:expr) => {
+                split! {
+                    children: (
+                        text! {
+                            text: $label,
+                            overflow_behavior: OverflowBehavior::Shrink,
+                        },
+                        text! {
+                            text: $value,
+                            color: Color::rgb_u8(255, 195, 80),
+                            horizontal_alignment: HorizontalAlignment::Right { offset: 0.0, border: 3.0 },
+                            overflow_behavior: OverflowBehavior::Shrink,
+                        },
+                    ),
+                }
+            };
+        }
+
         window! {
-            title: "Select Character",
+            title: client_state().localization().character_selection_window_title(),
             class: Self::window_class(),
             theme: InterfaceThemeType::Menu,
-            minimum_width: 900.0,
-            maximum_width: 900.0,
+            minimum_width: 1100.0,
+            maximum_width: 1400.0,
             elements: (
-                fragment! {
+                split! {
+                    gaps: 16.0,
+                    children: (
+                        CharacterWrapper::new(
+                            self.character_slots,
+                            self.switch_request,
+                            self.selected_slot,
+                            self.job_names,
+                        ),
+                        fragment! {
+                            gaps: 4.0,
+                            children: (
+                                text! {
+                                    text: character_name,
+                                    color: Color::rgb_u8(255, 195, 80),
+                                    overflow_behavior: OverflowBehavior::Shrink,
+                                },
+                                detail_row!(client_state().localization().job_text(), job_name),
+                                detail_row!(client_state().localization().base_level_text(), base_level),
+                                detail_row!(client_state().localization().job_level_text(), job_level),
+                                detail_row!(client_state().localization().map_text(), map_name),
+                                detail_row!(client_state().localization().strength_text(), strength),
+                                detail_row!(client_state().localization().agility_text(), agility),
+                                detail_row!(client_state().localization().vitality_text(), vitality),
+                                detail_row!(client_state().localization().intelligence_text(), intelligence),
+                                detail_row!(client_state().localization().dexterity_text(), dexterity),
+                                detail_row!(client_state().localization().luck_text(), luck),
+                                detail_row!(client_state().localization().hp_text(), maximum_health_points),
+                                detail_row!(client_state().localization().sp_text(), maximum_spell_points),
+                                detail_row!(client_state().localization().zeny_text(), zeny),
+                                text! {
+                                    text: empty_slot_hint,
+                                    overflow_behavior: OverflowBehavior::LineBreak,
+                                },
+                            ),
+                        },
+                    ),
+                },
+                split! {
                     gaps: 8.0,
                     children: (
-                        CharacterWrapper::new(self.character_slots, self.switch_request),
                         button! {
                             text: client_state().localization().log_out_button_text(),
                             event: InputEvent::LogOutCharacter,
+                        },
+                        button! {
+                            text: client_state().localization().create_character_slot_button_text(),
+                            disabled: create_disabled,
+                            event: create_action,
+                        },
+                        button! {
+                            text: client_state().localization().delete_character_button_text(),
+                            disabled: delete_disabled,
+                            event: delete_action,
+                        },
+                        button! {
+                            text: client_state().localization().enter_game_button_text(),
+                            disabled: enter_disabled,
+                            event: enter_action,
                         },
                     ),
                 },

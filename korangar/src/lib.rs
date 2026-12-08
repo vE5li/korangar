@@ -2055,12 +2055,6 @@ impl Client {
 
         let interface_has_focus = self.interface.has_focus();
 
-        if self.interface.get_mouse_mode().is_rotating_camera() {
-            // TODO: Does this really need to be a InputEvent?
-            let rotation = input_report.mouse_delta.width;
-            self.input_event_buffer.push(InputEvent::RotateCamera { rotation });
-        }
-
         if !interface_has_focus {
             self.input_system.handle_keyboard_input(
                 &mut self.input_event_buffer,
@@ -2139,7 +2133,10 @@ impl Client {
                 InputEvent::Exit => SHUTDOWN_SIGNAL.store(true, Ordering::SeqCst),
                 InputEvent::ZoomCamera { zoom_factor } => self.player_camera.soft_zoom(zoom_factor),
                 InputEvent::RotateCamera { rotation } => self.player_camera.soft_rotate(rotation),
+                InputEvent::TiltCamera { tilt, extended } => self.player_camera.soft_tilt(tilt, extended),
                 InputEvent::ResetCameraRotation => self.player_camera.reset_rotation(),
+                InputEvent::ResetCameraPitchAndZoom => self.player_camera.reset_pitch_and_zoom(),
+                InputEvent::ToggleCameraZoomMode => self.player_camera.toggle_extended_zoom(),
                 InputEvent::ToggleMenuWindow => {
                     if self.client_state.try_follow(this_entity()).is_some() {
                         match self.interface.is_window_with_class_open(WindowClass::Menu) {
@@ -3279,6 +3276,23 @@ impl Client {
 
             let is_interface_hovered = interface_frame.is_interface_hovered();
 
+            if currently_playing && !is_interface_hovered && !is_grabbing && is_rotating_camera && input_report.camera_drag_button_down {
+                if input_report.shift_down && input_report.mouse_delta.height != 0.0 {
+                    self.input_event_buffer.push(InputEvent::TiltCamera {
+                        tilt: input_report.mouse_delta.height,
+                        extended: input_report.control_down,
+                    });
+                } else if input_report.control_down && input_report.mouse_delta.height != 0.0 {
+                    self.input_event_buffer.push(InputEvent::ZoomCamera {
+                        zoom_factor: input_report.mouse_delta.height,
+                    });
+                } else if !input_report.shift_down && !input_report.control_down && input_report.mouse_delta.width != 0.0 {
+                    self.input_event_buffer.push(InputEvent::RotateCamera {
+                        rotation: input_report.mouse_delta.width,
+                    });
+                }
+            }
+
             let cursor_state = match input_report.mouse_target {
                 _ if is_rotating_camera => MouseCursorState::RotateCamera,
                 _ if is_grabbing => MouseCursorState::GrabResource,
@@ -3342,12 +3356,16 @@ impl Client {
                                 self.input_event_buffer.push(InputEvent::OpenMarkerDetails { marker_identifier })
                             }
                         }
-                    } else if mouse_button == MouseButton::Right && currently_playing {
+                    } else if mouse_button == MouseButton::Right && currently_playing && !is_grabbing {
                         #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
                         interface_frame.set_mouse_mode(MouseInputMode::RotateCamera);
-                    } else if mouse_button == MouseButton::DoubleRight && currently_playing {
-                        #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
-                        self.input_event_buffer.push(InputEvent::ResetCameraRotation);
+                    } else if mouse_button == MouseButton::DoubleRight && currently_playing && !is_grabbing {
+                        if input_report.shift_down {
+                            self.input_event_buffer.push(InputEvent::ResetCameraPitchAndZoom);
+                        } else {
+                            #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
+                            self.input_event_buffer.push(InputEvent::ResetCameraRotation);
+                        }
                     }
                 }
             } else if let Some(last_destination) = last_walking_destination
@@ -3369,9 +3387,15 @@ impl Client {
             if let Some(delta) = input_report.scroll {
                 if is_interface_hovered {
                     interface_frame.scroll(&self.client_state, delta);
-                } else {
-                    #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
-                    self.input_event_buffer.push(InputEvent::ZoomCamera { zoom_factor: delta });
+                } else if currently_playing && !is_grabbing {
+                    if input_report.shift_down {
+                        self.input_event_buffer.push(InputEvent::TiltCamera {
+                            tilt: -delta,
+                            extended: input_report.control_down,
+                        });
+                    } else {
+                        self.input_event_buffer.push(InputEvent::ZoomCamera { zoom_factor: -delta });
+                    }
                 }
             }
 

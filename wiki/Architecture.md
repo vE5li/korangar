@@ -30,6 +30,7 @@ own.
 | `src/loaders/` | Loaders for game files and the `AsyncLoader` that fetches resources in the background. |
 | `src/state/` | The client state: inventory, skills, hotbar, chat, themes and localization. |
 | `src/input/` | Mouse and keyboard handling and the `InputEvent` list. |
+| `src/world/cameras/` | Camera implementations, including the player's orbital camera. |
 | `src/interface/` | The game specific user interface: components, windows, resources. |
 | `src/renderer/`, `src/graphics/` | Rendering. |
 
@@ -132,9 +133,12 @@ Mouse clicks are produced in `src/input/mod.rs` and sent to the interface
 when a window is under the cursor, or to the world otherwise. A click on a
 window therefore never reaches the camera or the player.
 
-On macOS a click with the option key held is reported as a right click, because
-many mice there have no right button. This is decided in `update_delta` in
-`src/input/mod.rs` and applies to the whole client.
+On macOS and iOS a click with the option key held is reported as a right click,
+because many devices there have no right button. This is decided in
+`update_delta` in `src/input/mod.rs` and applies to the whole client.
+
+The player camera also uses mouse input. Its controls, limits, and input flow
+are described in [Player Camera Controls](Camera.md).
 
 ### 7. Themes and text
 

@@ -53,8 +53,19 @@ pub enum InputEvent {
         /// Amount of rotation.
         rotation: f32,
     },
+    /// Tilt the player camera up or down.
+    TiltCamera {
+        /// Amount to tilt.
+        tilt: f32,
+        /// Whether to use the extended minimum pitch.
+        extended: bool,
+    },
     /// Reset the player camera rotation.
     ResetCameraRotation,
+    /// Reset the player camera pitch and zoom.
+    ResetCameraPitchAndZoom,
+    /// Toggle the player's extended zoom range.
+    ToggleCameraZoomMode,
     /// Open or close the menu window. Only works while playing.
     ToggleMenuWindow,
     /// Open or close the inventory window. Only works while playing.

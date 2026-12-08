@@ -21,7 +21,8 @@ pub use self::start::StartCamera;
 use crate::graphics::ScreenPosition;
 use crate::graphics::ScreenSize;
 
-const MAXIMUM_CAMERA_DISTANCE: f32 = 500.0;
+const MAXIMUM_CAMERA_DISTANCE: f32 = 450.0;
+const EXTENDED_CAMERA_DISTANCE: f32 = 750.0;
 const MINIMUM_CAMERA_DISTANCE: f32 = 150.0;
 
 /// The world space has a left-handed coordinate system where the Y axis is up.

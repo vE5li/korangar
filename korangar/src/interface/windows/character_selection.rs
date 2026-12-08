@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use character_slot_preview::{CharacterSlotPreview, CharacterSlotPreviewHandler, OverlayHandler, SlotDisplay};
+use character_slot_preview::{CharacterSlotPaths, CharacterSlotPreview, CharacterSlotPreviewHandler, OverlayHandler, SlotDisplay};
 use korangar_interface::element::store::{ElementStore, ElementStoreMut};
 use korangar_interface::element::{BaseLayoutInfo, Element};
 use korangar_interface::layout::{Resolver, Resolvers, WindowLayout, with_single_resolver};
@@ -24,10 +24,12 @@ mod character_slot_preview {
     use std::fmt::Display;
     use std::sync::Arc;
 
+    use cgmath::{Point3, Transform};
     use korangar_interface::element::store::{ElementStore, ElementStoreMut};
     use korangar_interface::element::{BaseLayoutInfo, Element};
     use korangar_interface::event::{ClickHandler, EventQueue};
     use korangar_interface::layout::alignment::{HorizontalAlignment, VerticalAlignment};
+    use korangar_interface::layout::area::Area;
     use korangar_interface::layout::tooltip::TooltipExt;
     use korangar_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
     use ragnarok_packets::{CharacterInformation, CharacterInformationPathExt, JobId};
@@ -36,7 +38,9 @@ mod character_slot_preview {
     use crate::graphics::{Color, CornerDiameter, ScreenPosition, ScreenSize, ShadowPadding};
     use crate::input::InputEvent;
     use crate::loaders::{FontSize, OverflowBehavior};
+    use crate::renderer::LayoutExt;
     use crate::state::ClientState;
+    use crate::world::AnimationData;
 
     pub struct OverlayHandler<A, B> {
         position: ScreenPosition,
@@ -129,8 +133,75 @@ mod character_slot_preview {
         pub is_visible: bool,
     }
 
-    pub struct CharacterSlotPreview<P, M, B, S> {
+    pub struct CharacterSlotPaths<P, A> {
+        pub information: P,
+        pub animation: A,
+    }
+
+    fn render_character_preview(animation_data: &AnimationData, area: Area, layout: &mut WindowLayout<'_, ClientState>) {
+        let Some(frame) = animation_data
+            .animations
+            .get(4)
+            .or_else(|| animation_data.animations.first())
+            .and_then(|animation| animation.frames.first())
+        else {
+            return;
+        };
+
+        let frame_width = frame.size.x as f32;
+        let frame_height = frame.size.y as f32;
+
+        if frame_width <= 0.0 || frame_height <= 0.0 {
+            return;
+        }
+
+        let scale = (area.width / frame_width).min(area.height / frame_height);
+        let rendered_width = frame_width * scale;
+        let rendered_height = frame_height * scale;
+        let rendered_left = area.left + (area.width - rendered_width) / 2.0;
+        let rendered_top = area.top + (area.height - rendered_height) / 2.0;
+        let corners = [
+            Point3::new(-1.0, 0.0, 0.0),
+            Point3::new(-1.0, 2.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 2.0, 0.0),
+        ];
+
+        for frame_part in &frame.frame_parts {
+            let Some(sprite) = animation_data.animation_pair.get(frame_part.animation_index) else {
+                continue;
+            };
+            let Some(texture) = sprite.sprites.textures.get(frame_part.sprite_number) else {
+                continue;
+            };
+
+            let mut minimum_x = f32::INFINITY;
+            let mut maximum_x = f32::NEG_INFINITY;
+            let mut minimum_y = f32::INFINITY;
+            let mut maximum_y = f32::NEG_INFINITY;
+
+            for corner in corners {
+                let point = frame_part.affine_matrix.transform_point(corner);
+                minimum_x = minimum_x.min(point.x);
+                maximum_x = maximum_x.max(point.x);
+                minimum_y = minimum_y.min(point.y);
+                maximum_y = maximum_y.max(point.y);
+            }
+
+            let part_area = Area {
+                left: rendered_left + (minimum_x + 1.0) * rendered_width / 2.0,
+                top: rendered_top + (2.0 - maximum_y) * rendered_height / 2.0,
+                width: (maximum_x - minimum_x) * rendered_width / 2.0,
+                height: (maximum_y - minimum_y) * rendered_height / 2.0,
+            };
+
+            layout.add_texture(part_area, texture.clone(), Color::WHITE, false);
+        }
+    }
+
+    pub struct CharacterSlotPreview<P, M, B, S, A> {
         character_information: P,
+        preview_animation: A,
         switch_request: M,
         selected_slot: S,
         job_names: Arc<HashMap<JobId, String>>,
@@ -139,9 +210,9 @@ mod character_slot_preview {
         overlay_handler: OverlayHandler<M, P>,
     }
 
-    impl<P, M, B, S> CharacterSlotPreview<P, M, B, S> {
+    impl<P, M, B, S, A> CharacterSlotPreview<P, M, B, S, A> {
         pub fn new(
-            character_information: P,
+            character_paths: CharacterSlotPaths<P, A>,
             switch_request: M,
             selected_slot: S,
             job_names: Arc<HashMap<JobId, String>>,
@@ -150,7 +221,8 @@ mod character_slot_preview {
             overlay_handler: OverlayHandler<M, P>,
         ) -> Self {
             Self {
-                character_information,
+                character_information: character_paths.information,
+                preview_animation: character_paths.animation,
                 switch_request,
                 selected_slot,
                 job_names,
@@ -161,12 +233,13 @@ mod character_slot_preview {
         }
     }
 
-    impl<P, M, B, S> Element<ClientState> for CharacterSlotPreview<P, M, B, S>
+    impl<P, M, B, S, A> Element<ClientState> for CharacterSlotPreview<P, M, B, S, A>
     where
         P: Path<ClientState, CharacterInformation, false>,
         M: Path<ClientState, Option<usize>>,
         B: Path<ClientState, Option<usize>>,
         S: Path<ClientState, Option<usize>>,
+        A: Path<ClientState, AnimationData, false>,
     {
         type LayoutInfo = BaseLayoutInfo;
 
@@ -280,13 +353,24 @@ mod character_slot_preview {
                     },
                 );
 
+                let preview_area = layout_info.area.interior(
+                    76.0,
+                    128.0,
+                    HorizontalAlignment::Left { offset: 4.0, border: 0.0 },
+                    VerticalAlignment::Center { offset: 0.0 },
+                );
+
+                if let Some(animation_data) = state.try_get(&self.preview_animation) {
+                    render_character_preview(animation_data, preview_area, layout);
+                }
+
                 layout.add_text(
                     layout_info.area,
                     &character_information.name,
                     FontSize(18.0),
                     Color::rgb_u8(255, 200, 150),
                     Color::rgb_u8(255, 160, 60),
-                    HorizontalAlignment::Center { offset: 0.0, border: 5.0 },
+                    HorizontalAlignment::Left { offset: 82.0, border: 5.0 },
                     VerticalAlignment::Top { offset: 0.0 },
                     OverflowBehavior::Shrink,
                 );
@@ -297,7 +381,7 @@ mod character_slot_preview {
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
-                    HorizontalAlignment::Left { offset: 5.0, border: 3.0 },
+                    HorizontalAlignment::Left { offset: 82.0, border: 3.0 },
                     VerticalAlignment::Top { offset: 30.0 },
                     OverflowBehavior::Shrink,
                 );
@@ -310,7 +394,7 @@ mod character_slot_preview {
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
-                    HorizontalAlignment::Left { offset: 5.0, border: 3.0 },
+                    HorizontalAlignment::Left { offset: 82.0, border: 3.0 },
                     VerticalAlignment::Top { offset: 44.0 },
                     OverflowBehavior::Shrink,
                 );
@@ -321,7 +405,7 @@ mod character_slot_preview {
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
-                    HorizontalAlignment::Left { offset: 5.0, border: 3.0 },
+                    HorizontalAlignment::Left { offset: 82.0, border: 3.0 },
                     VerticalAlignment::Top { offset: 66.0 },
                     OverflowBehavior::Shrink,
                 );
@@ -334,7 +418,7 @@ mod character_slot_preview {
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
-                    HorizontalAlignment::Left { offset: 5.0, border: 3.0 },
+                    HorizontalAlignment::Left { offset: 82.0, border: 3.0 },
                     VerticalAlignment::Top { offset: 80.0 },
                     OverflowBehavior::Shrink,
                 );
@@ -345,7 +429,7 @@ mod character_slot_preview {
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
-                    HorizontalAlignment::Left { offset: 5.0, border: 3.0 },
+                    HorizontalAlignment::Left { offset: 82.0, border: 3.0 },
                     VerticalAlignment::Top { offset: 102.0 },
                     OverflowBehavior::Shrink,
                 );
@@ -359,7 +443,7 @@ mod character_slot_preview {
                     FontSize(14.0),
                     Color::rgb_u8(200, 200, 150),
                     Color::rgb_u8(255, 160, 60),
-                    HorizontalAlignment::Left { offset: 5.0, border: 3.0 },
+                    HorizontalAlignment::Left { offset: 82.0, border: 3.0 },
                     VerticalAlignment::Top { offset: 116.0 },
                     OverflowBehavior::Shrink,
                 );
@@ -693,7 +777,10 @@ where
                             gaps: 8.0,
                             children: (
                             CharacterSlotPreview::new(
-                                path.in_slot(slot),
+                                CharacterSlotPaths {
+                                    information: path.in_slot(slot),
+                                    animation: path.preview_in_slot(slot),
+                                },
                                 self.switch_request,
                                 selected_slot,
                                 job_names.clone(),
@@ -705,7 +792,10 @@ where
                                 OverlayHandler::new(slot, self.switch_request, path.in_slot(slot)),
                             ),
                             CharacterSlotPreview::new(
-                                path.in_slot(slot + 1),
+                                CharacterSlotPaths {
+                                    information: path.in_slot(slot + 1),
+                                    animation: path.preview_in_slot(slot + 1),
+                                },
                                 self.switch_request,
                                 selected_slot,
                                 job_names.clone(),
@@ -717,7 +807,10 @@ where
                                 OverlayHandler::new(slot + 1, self.switch_request, path.in_slot(slot + 1)),
                             ),
                             CharacterSlotPreview::new(
-                                path.in_slot(slot + 2),
+                                CharacterSlotPaths {
+                                    information: path.in_slot(slot + 2),
+                                    animation: path.preview_in_slot(slot + 2),
+                                },
                                 self.switch_request,
                                 selected_slot,
                                 job_names,

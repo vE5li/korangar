@@ -69,8 +69,8 @@ use networking::{PacketHistory, PacketHistoryCallback};
 #[cfg(not(feature = "debug"))]
 use ragnarok_packets::handler::NoPacketCallback;
 use ragnarok_packets::{
-    AttackRange, BuyShopItemsResult, CharacterServerInformation, ClientTick, Direction, DisappearanceReason, HotbarSlot, SellItemsResult,
-    SkillId, SkillLevel, SkillType, TilePosition, UnitId, WorldPosition,
+    AccountId, AttackRange, BuyShopItemsResult, CharacterInformation, CharacterServerInformation, ClientTick, Direction,
+    DisappearanceReason, HotbarSlot, SellItemsResult, SkillId, SkillLevel, SkillType, TilePosition, UnitId, WorldPosition,
 };
 use renderer::InterfaceRenderer;
 use rust_state::{ManuallyAssertExt, State};
@@ -113,6 +113,7 @@ use crate::renderer::{EffectRenderer, GameInterfaceRenderer};
 use crate::settings::{
     GameSettingsPathExt, GraphicsSettings, IN_GAME_THEMES_PATH, LightingMode, MENU_THEMES_PATH, ServiceSettingsPathExt, WORLD_THEMES_PATH,
 };
+use crate::state::character_slots::CharacterSlots;
 use crate::state::skills::{LearnedSkill, SkillTreeLayoutPathExt, bring_skill_to_level};
 use crate::state::theme::{InterfaceTheme, InterfaceThemeType, WorldTheme};
 use crate::state::{BufferedAction, SelectedServicePath};
@@ -974,6 +975,22 @@ impl Client {
         }
     }
 
+    fn request_character_preview(
+        async_loader: &AsyncLoader,
+        library: &Library,
+        character_slots: &mut CharacterSlots,
+        account_id: AccountId,
+        character_information: &CharacterInformation,
+        client_tick: ClientTick,
+    ) {
+        let player = Player::new(library, account_id, character_information, client_tick);
+        let entity_part_files = player.get_entity_part_files(library);
+
+        if let Some(animation_data) = async_loader.request_character_preview_load(character_information.character_id, entity_part_files) {
+            character_slots.set_preview_animation(character_information.character_id, animation_data);
+        }
+    }
+
     #[inline(always)]
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     fn handle_network_events(&mut self, client_tick: ClientTick) {
@@ -1163,13 +1180,29 @@ impl Client {
 
                     let selected_slot = {
                         let character_slots = self.client_state.follow_mut(client_state().character_slots());
-                        character_slots.set_characters(characters);
+                        character_slots.set_characters(characters.clone());
 
                         character_slots
                             .first_occupied_slot()
                             .or_else(|| (character_slots.get_slot_count() > 0).then_some(0))
                     };
                     *self.client_state.follow_mut(client_state().selected_character_slot()) = selected_slot;
+
+                    let account_id = self.saved_login_data.as_ref().unwrap().account_id;
+                    let async_loader = &self.async_loader;
+                    let library = &self.library;
+                    let character_slots = self.client_state.follow_mut(client_state().character_slots());
+
+                    for character_information in &characters {
+                        Self::request_character_preview(
+                            async_loader,
+                            library,
+                            character_slots,
+                            account_id,
+                            character_information,
+                            client_tick,
+                        );
+                    }
 
                     if !self.interface.is_window_with_class_open(WindowClass::CharacterSelection) {
                         // TODO: this will do one unnecessary restore_focus. check
@@ -1220,6 +1253,9 @@ impl Client {
                         .with_id(login_data.character_id)
                         .cloned()
                         .unwrap();
+                    self.client_state
+                        .follow_mut(client_state().character_slots())
+                        .clear_preview_animations();
 
                     let mut player = Entity::Player(Player::new(
                         &self.library,
@@ -1278,9 +1314,19 @@ impl Client {
                     self.audio_engine.clear_ambient_sound();
                 }
                 NetworkEvent::CharacterCreated { character_information } => {
-                    self.client_state
-                        .follow_mut(client_state().character_slots())
-                        .add_character(character_information);
+                    let account_id = self.saved_login_data.as_ref().unwrap().account_id;
+                    let async_loader = &self.async_loader;
+                    let library = &self.library;
+                    let character_slots = self.client_state.follow_mut(client_state().character_slots());
+                    character_slots.add_character(character_information.clone());
+                    Self::request_character_preview(
+                        async_loader,
+                        library,
+                        character_slots,
+                        account_id,
+                        &character_information,
+                        client_tick,
+                    );
 
                     self.interface.close_window_with_class(WindowClass::CharacterCreation);
                 }
@@ -2136,6 +2182,9 @@ impl Client {
                     let _ = self.networking_system.log_out();
                 }
                 InputEvent::LogOutCharacter => {
+                    self.client_state
+                        .follow_mut(client_state().character_slots())
+                        .clear_preview_animations();
                     self.networking_system.disconnect_from_character_server();
                 }
                 InputEvent::Exit => SHUTDOWN_SIGNAL.store(true, Ordering::SeqCst),
@@ -2812,6 +2861,13 @@ impl Client {
                         .find(|item| item.get_entity_id() == entity_id)
                     {
                         item.set_animation_data(animation_data);
+                    }
+                }
+                (LoaderId::CharacterPreview(character_id), LoadableResource::AnimationData(animation_data)) => {
+                    if self.interface.is_window_with_class_open(WindowClass::CharacterSelection) {
+                        self.client_state
+                            .follow_mut(client_state().character_slots())
+                            .set_preview_animation(character_id, animation_data);
                     }
                 }
                 (LoaderId::ItemSprite(item_id), LoadableResource::ItemSprite { texture }) => {

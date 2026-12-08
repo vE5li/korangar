@@ -17,6 +17,8 @@ uses Korangar's Rust state, window elements, localization, and network events.
   - Use a three-column grid with distinct occupied/empty cards.
   - Constrain the grid to a viewport and scroll it independently of the action
     bar.
+  - Render a miniature of each occupied character from its loaded idle-frame
+    sprite layers.
   - Highlight the active slot and keep the existing right-click delete/switch
     menu for occupied characters.
 - [x] **3. Add the details panel**
@@ -37,6 +39,10 @@ uses Korangar's Rust state, window elements, localization, and network events.
 - [x] **7. Verify code**
   - `cargo fmt -p korangar`
   - `cargo check -p korangar --all-targets`
+  - `cargo check -p korangar --all-targets --features debug`
+  - `cargo test -p korangar --lib`
+  - `cargo clippy -p korangar --all-targets` (only existing warnings in
+    `ragnarok-packets/src/lib.rs`)
 - [ ] **8. In-game smoke test**
   - Check first-character auto-selection, occupied/empty slot selection, stats
     updates, create/delete actions, Cancel, Join, and double-click actions.
@@ -48,12 +54,15 @@ uses Korangar's Rust state, window elements, localization, and network events.
 The character-list packet supplies the base stats, max HP/SP, zeny, job ID,
 appearance/equipment IDs, and last map, so the detail panel can use server data
 without additional requests. Job names come from the client's loaded
-`JobIdentity` table.
+`JobIdentity` table. Character miniatures use the existing asynchronous
+animation loader and render a static front-facing frame from the body/head
+layers currently used by the player's renderer.
 
-The packet does not contain a guild name, and this screen does not yet render
-character sprites or 3D previews. Account-specific locked slots also are not
-reported to this UI. Keyboard grid navigation and a delete-confirmation dialog
-remain follow-up work. Deletion continues to use the existing right-click menu.
+The packet does not contain a guild name, and this screen does not render a 3D
+preview or add equipment layers not currently used by the player renderer.
+Account-specific locked slots also are not reported to this UI. Keyboard grid
+navigation and a delete-confirmation dialog remain follow-up work. Deletion
+continues to use the existing right-click menu.
 
 ## Implementation notes
 

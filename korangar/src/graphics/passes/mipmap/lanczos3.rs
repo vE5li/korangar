@@ -14,7 +14,10 @@ pub struct Lanczos3Drawer {
 
 impl Lanczos3Drawer {
     pub fn new(device: &Device, shader_compiler: &ShaderCompiler) -> Self {
-        let shader_module = shader_compiler.create_shader_module("mipmap", "lanczos3");
+        // The shader clamps every texture access, so it is safe to disable wgpu's
+        // injected bounds checks. This works around a Naga bug that generates
+        // invalid Metal code for texture loads inside loops: <https://github.com/gfx-rs/wgpu/issues/9510>.
+        let shader_module = shader_compiler.create_shader_module_unchecked("mipmap", "lanczos3");
 
         let pass_bind_group_layouts = MipMapRenderPassContext::bind_group_layout(device);
 

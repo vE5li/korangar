@@ -2,6 +2,8 @@
 target/
 
 # Korangar
+dist/
+packaging/.cache/
 korangar/archive/data/font/*
 korangar/client/
 korangar/cache/

@@ -7,7 +7,7 @@ use korangar_debug::logging::print_debug;
 #[cfg(feature = "debug")]
 use korangar_debug::profiling::Profiler;
 use korangar_networking::{InventoryItem, NoMetadata, ShopItem};
-use ragnarok_packets::{ClientTick, EntityId, ItemId, JobId, SkillId, SkillLevel, TilePosition};
+use ragnarok_packets::{CharacterId, ClientTick, EntityId, ItemId, JobId, SkillId, SkillLevel, TilePosition};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::graphics::Texture;
@@ -27,6 +27,7 @@ use crate::world::{
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
 pub enum LoaderId {
     AnimationData(EntityId),
+    CharacterPreview(CharacterId),
     ItemSprite(ItemId),
     Map(String),
     SkillSprite(SkillId),
@@ -120,6 +121,31 @@ impl AsyncLoader {
                     let animation_data = match animation_loader.get(&entity_part_files) {
                         Some(animation_data) => animation_data,
                         None => animation_loader.load(&sprite_loader, &action_loader, entity_type, &entity_part_files)?,
+                    };
+                    Ok(LoadableResource::AnimationData(animation_data))
+                });
+
+                None
+            }
+        }
+    }
+
+    #[must_use]
+    pub fn request_character_preview_load(&self, character_id: CharacterId, entity_part_files: Vec<String>) -> Option<Arc<AnimationData>> {
+        match self.animation_loader.get(&entity_part_files) {
+            Some(animation_data) => Some(animation_data),
+            None => {
+                let sprite_loader = self.sprite_loader.clone();
+                let action_loader = self.action_loader.clone();
+                let animation_loader = self.animation_loader.clone();
+
+                self.request_load(LoaderId::CharacterPreview(character_id), move || {
+                    #[cfg(feature = "debug")]
+                    let _load_measurement = Profiler::start_measurement("character preview load");
+
+                    let animation_data = match animation_loader.get(&entity_part_files) {
+                        Some(animation_data) => animation_data,
+                        None => animation_loader.load(&sprite_loader, &action_loader, EntityType::Player, &entity_part_files)?,
                     };
                     Ok(LoadableResource::AnimationData(animation_data))
                 });

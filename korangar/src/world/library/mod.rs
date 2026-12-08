@@ -17,6 +17,7 @@ use encoding_rs::EUC_KR;
 use hashbrown::HashMap;
 use korangar_loaders::FileLoader;
 use mlua::Lua;
+use ragnarok_packets::JobId;
 
 pub use self::baby_job::IsBabyJob;
 pub use self::item_description::{ItemDescription, ItemDescriptionKey};
@@ -77,6 +78,13 @@ impl Library {
     #[inline(always)]
     pub fn get<T: Table>(&self, key: T::Key<'_>) -> &T {
         T::get(self, key)
+    }
+
+    pub fn job_names(&self) -> std::collections::HashMap<JobId, String> {
+        self.job_identity_table
+            .iter()
+            .map(|(job_id, identity)| (*job_id, identity.to_string()))
+            .collect()
     }
 }
 

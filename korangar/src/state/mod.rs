@@ -185,6 +185,8 @@ pub struct ClientState {
     character_servers: Vec<CharacterServerInformation>,
     /// List of all the slots and characters on the current character server.
     character_slots: CharacterSlots,
+    /// Slot currently highlighted in the character selection screen.
+    selected_character_slot: Option<usize>,
     /// Id of the character that is currently being deleted. The server does not
     /// send back information about which character was deleted
     /// successfully, so we store it instead.
@@ -310,6 +312,7 @@ impl ClientState {
             let character_servers = Vec::new();
             // TODO: This could be in a single struct.
             let character_slots = CharacterSlots::default();
+            let selected_character_slot = None;
             // TODO: This could be in a single struct.
             let currently_deleting = None;
             // TODO: This could be in a single struct.
@@ -404,6 +407,7 @@ impl ClientState {
             skill_tree,
             character_servers,
             character_slots,
+            selected_character_slot,
             currently_deleting,
             switch_request,
             create_character_name,

@@ -7,6 +7,7 @@ mod map_sky_data;
 mod skill_information;
 mod skill_requirements;
 mod skill_tree;
+mod translation;
 
 use std::hash::Hash;
 
@@ -25,6 +26,7 @@ pub use self::skill_tree::SkillTreeLayout;
 use crate::loaders::GameFileLoader;
 pub use crate::world::library::skill_information::SkillListInformation;
 pub use crate::world::library::skill_requirements::{SkillListKey, SkillListRequirements};
+use crate::world::library::translation::Translations;
 
 pub struct Library {
     job_identity_table: <JobIdentity as Table>::Storage,
@@ -38,10 +40,18 @@ pub struct Library {
 
 impl Library {
     pub fn new(game_file_loader: &GameFileLoader) -> mlua::Result<Self> {
+        let translations = Translations::load(game_file_loader);
+
         let job_identity_table = JobIdentity::load(game_file_loader)?;
-        let item_info_table = ItemInfo::load(game_file_loader)?;
+
+        let mut item_info_table = ItemInfo::load(game_file_loader)?;
+        translations.apply_to_items(&mut item_info_table);
+
         let map_sky_data_table = MapSkyData::load(game_file_loader)?;
-        let skill_information_table = SkillListInformation::load(game_file_loader)?;
+
+        let mut skill_information_table = SkillListInformation::load(game_file_loader)?;
+        translations.apply_to_skills(&mut skill_information_table);
+
         let skill_requirements_table = SkillListRequirements::load(game_file_loader)?;
         let skill_tree_table = SkillTreeLayout::load(game_file_loader)?;
         let baby_job_table = IsBabyJob::load(game_file_loader)?;

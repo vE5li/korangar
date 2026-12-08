@@ -2235,13 +2235,12 @@ impl Client {
                         *self.client_state.follow_mut(client_state().selected_character_slot()) = Some(slot);
                     }
                 }
-                InputEvent::EnterSelectedCharacter => {
-                    if let Some(slot) = *self.client_state.follow(client_state().selected_character_slot())
-                        && self
-                            .client_state
-                            .follow(client_state().character_slots())
-                            .get_character(slot)
-                            .is_some()
+                InputEvent::EnterCharacter { slot } => {
+                    if self
+                        .client_state
+                        .follow(client_state().character_slots())
+                        .get_character(slot)
+                        .is_some()
                     {
                         let _ = self.networking_system.select_character(slot);
                     }

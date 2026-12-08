@@ -95,8 +95,11 @@ pub enum InputEvent {
         /// Slot that the selected character is in.
         slot: usize,
     },
-    /// Enter the game with the currently highlighted character.
-    EnterSelectedCharacter,
+    /// Enter the game with the character in a specific slot.
+    EnterCharacter {
+        /// Slot containing the character to enter with.
+        slot: usize,
+    },
     /// Open a window to create a new character.
     OpenCharacterCreationWindow {
         /// Slot in which to create the new character.

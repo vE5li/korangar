@@ -11,10 +11,12 @@ uses Korangar's Rust state, window elements, localization, and network events.
   - Select occupied and empty slots with one click.
   - Choose the first occupied slot when the character list arrives, falling
     back to slot zero when the account has no characters.
-  - Only send the character-selection request when Enter Game is activated for
+  - Only send the character-selection request when Join is activated for
     an occupied slot.
 - [x] **2. Rebuild the selection layout**
   - Use a three-column grid with distinct occupied/empty cards.
+  - Constrain the grid to a viewport and scroll it independently of the action
+    bar.
   - Highlight the active slot and keep the existing right-click delete/switch
     menu for occupied characters.
 - [x] **3. Add the details panel**
@@ -22,18 +24,22 @@ uses Korangar's Rust state, window elements, localization, and network events.
     HP/SP, and zeny.
   - Show a neutral placeholder when the selected slot is empty.
 - [x] **4. Add bottom actions**
-  - Keep logout available.
-  - Enable create only for an empty selected slot.
-  - Enable delete and enter only for an occupied selected slot, and validate
-    those actions again when processing their input events.
-- [x] **5. Localize new selection-screen text**
+  - Add Cancel to return to login.
+  - Use one primary action that says Create for an empty slot and Join for an
+    occupied slot.
+  - Keep deletion in the existing right-click menu and validate Join again
+    when processing its input event.
+- [x] **5. Add double-click actions**
+  - Double-click an occupied card to select and join it.
+  - Double-click an empty card to open character creation.
+- [x] **6. Localize new selection-screen text**
   - Add English and German strings for the window, actions, and detail labels.
-- [x] **6. Verify code**
-  - `cargo fmt --all`
+- [x] **7. Verify code**
+  - `cargo fmt -p korangar`
   - `cargo check -p korangar --all-targets`
-- [ ] **7. In-game smoke test**
+- [ ] **8. In-game smoke test**
   - Check first-character auto-selection, occupied/empty slot selection, stats
-    updates, create/delete actions, logout, and entering the selected character.
+    updates, create/delete actions, Cancel, Join, and double-click actions.
   - Check the layout with both an empty account and the largest slot count
     supported by the server.
 
@@ -47,8 +53,7 @@ without additional requests. Job names come from the client's loaded
 The packet does not contain a guild name, and this screen does not yet render
 character sprites or 3D previews. Account-specific locked slots also are not
 reported to this UI. Keyboard grid navigation and a delete-confirmation dialog
-remain follow-up work; current navigation is click-based, and deletion uses the
-existing right-click menu or the bottom action.
+remain follow-up work. Deletion continues to use the existing right-click menu.
 
 ## Implementation notes
 
@@ -56,4 +61,4 @@ existing right-click menu or the bottom action.
 The selected slot lives in `ClientState`. The screen is implemented in
 `korangar/src/interface/windows/character_selection.rs`; input actions are
 handled in `korangar/src/lib.rs`. Keep selection-only clicks separate from
-`EnterSelectedCharacter` so choosing a card never sends a network request.
+`EnterCharacter` so choosing a card never sends a network request.

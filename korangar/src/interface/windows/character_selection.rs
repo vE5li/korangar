@@ -139,10 +139,13 @@ mod character_slot_preview {
     }
 
     fn render_character_preview(animation_data: &AnimationData, area: Area, layout: &mut WindowLayout<'_, ClientState>) {
+        // Direction 0 faces the preview camera; direction 4 shows the back of the
+        // sprite.
+        const FRONT_FACING_DIRECTION: usize = 0;
+
         let Some(frame) = animation_data
             .animations
-            .get(4)
-            .or_else(|| animation_data.animations.first())
+            .get(FRONT_FACING_DIRECTION)
             .and_then(|animation| animation.frames.first())
         else {
             return;

@@ -123,6 +123,9 @@ where
     packet_handler.register(|packet: RequestCharacterListSuccessPacket| NetworkEvent::CharacterList {
         characters: packet.character_information,
     })?;
+    packet_handler.register(|packet: LegacyRequestCharacterListSuccessPacket| NetworkEvent::CharacterList {
+        characters: packet.character_information,
+    })?;
     packet_handler.register_noop::<CharacterListPacket>()?;
     packet_handler.register_noop::<CharacterSlotPagePacket>()?;
     packet_handler.register_noop::<CharacterBanListPacket>()?;

@@ -282,6 +282,30 @@ pub struct Client {
     client_state: State<ClientState>,
 }
 
+/// Selects the DX12 shader compiler.
+///
+/// The Windows package ships `dxcompiler.dll` and `dxil.dll` next to
+/// `korangar.exe`, so prefer that copy. If it is missing, fall back to the
+/// normal dynamic library search path.
+fn default_dx12_compiler() -> Dx12Compiler {
+    #[cfg(target_os = "windows")]
+    {
+        let dxc_path = std::env::current_exe()
+            .ok()
+            .and_then(|executable| executable.parent().map(|directory| directory.join("dxcompiler.dll")))
+            .filter(|path| path.is_file())
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| String::from("dxcompiler.dll"));
+
+        Dx12Compiler::DynamicDxc { dxc_path }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Dx12Compiler::Auto
+    }
+}
+
 impl Client {
     pub fn init(sync_cache: bool) -> Option<Self> {
         // We start a frame so that functions trying to start a measurement don't panic.
@@ -306,17 +330,59 @@ impl Client {
         // correct it.
         // NOTE: This check might be temporary or feature gated in the future.
         time_phase!("adjust working directory", {
-            if !std::fs::metadata("archive").is_ok_and(|metadata| metadata.is_dir()) {
-                #[cfg(feature = "debug")]
-                print_debug!(
-                    "[{}] failed to find archive directory, attempting to change working directory {}",
-                    "warning".yellow(),
-                    "korangar".magenta()
-                );
+            let contains_archive =
+                |directory: &std::path::Path| std::fs::metadata(directory.join("archive")).is_ok_and(|metadata| metadata.is_dir());
 
-                if let Err(_error) = std::env::set_current_dir("korangar") {
-                    #[cfg(feature = "debug")]
-                    print_debug!("[{}] failed to change working directory: {:?}", "error".red(), _error);
+            if !contains_archive(std::path::Path::new(".")) {
+                // A bundled application (for example a macOS `.app` started from Finder) does
+                // not run with the directory that contains the game data as its working
+                // directory. Look next to the executable and next to the application bundle
+                // before falling back to the repository layout.
+                let executable_directory = std::env::current_exe()
+                    .ok()
+                    .and_then(|executable| executable.parent().map(std::path::Path::to_path_buf));
+
+                let data_directory = executable_directory
+                    .as_ref()
+                    .into_iter()
+                    .flat_map(|directory| {
+                        [
+                            // Windows: the data lives next to the executable.
+                            directory.clone(),
+                            // macOS: `Korangar.app/Contents/MacOS` -> the directory that contains `Korangar.app`.
+                            directory.join("..").join("..").join(".."),
+                            // macOS: resources stored inside the application bundle.
+                            directory.join("..").join("Resources"),
+                        ]
+                    })
+                    .find(|directory| contains_archive(directory));
+
+                match data_directory {
+                    Some(directory) => {
+                        #[cfg(feature = "debug")]
+                        print_debug!(
+                            "[{}] changing working directory to {}",
+                            "info".green(),
+                            directory.display().to_string().magenta()
+                        );
+
+                        if let Err(_error) = std::env::set_current_dir(&directory) {
+                            eprintln!("failed to change working directory to {}: {_error}", directory.display());
+                        }
+                    }
+                    None => {
+                        #[cfg(feature = "debug")]
+                        print_debug!(
+                            "[{}] failed to find archive directory, attempting to change working directory {}",
+                            "warning".yellow(),
+                            "korangar".magenta()
+                        );
+
+                        if let Err(_error) = std::env::set_current_dir("korangar") {
+                            #[cfg(feature = "debug")]
+                            print_debug!("[{}] failed to change working directory: {:?}", "error".red(), _error);
+                        }
+                    }
                 }
             }
         });
@@ -340,7 +406,7 @@ impl Client {
                         debug_fns: GlDebugFns::Auto,
                     },
                     dx12: Dx12BackendOptions {
-                        shader_compiler: Dx12Compiler::StaticDxc.with_env(),
+                        shader_compiler: default_dx12_compiler().with_env(),
                         presentation_system: Dx12SwapchainKind::DxgiFromHwnd,
                         latency_waitable_object: Dx12UseFrameLatencyWaitableObject::Wait,
                         force_shader_model: ForceShaderModelToken::default(),

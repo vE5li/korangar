@@ -7,7 +7,8 @@ mod position;
 use std::net::Ipv4Addr;
 
 use ragnarok_bytes::{
-    ByteConvertable, ByteReader, ByteWriter, ConversionError, ConversionResult, ConversionResultExt, FixedByteSize, FromBytes, ToBytes,
+    ByteConvertable, ByteReader, ByteWriter, ConversionError, ConversionResult, ConversionResultExt, FixedByteSize, FromBytes, FromBytesExt,
+    ToBytes,
 };
 #[cfg(feature = "derive")]
 pub use ragnarok_macros::{CharacterServer, ClientPacket, LoginServer, MapServer, Packet, ServerPacket};
@@ -305,7 +306,7 @@ pub struct CharacterListPacket {
     pub vip_slot_count: u8,
     #[new_default]
     pub unknown: [u8; 20],
-    #[repeating_remaining]
+    #[length_remaining]
     pub character_information: Vec<CharacterInformation>,
 }
 
@@ -589,7 +590,7 @@ pub struct CreateCharacterPacket {
     pub sex: Sex,
 }
 
-#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[derive(Debug, Clone, ToBytes, FixedByteSize)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 pub struct CharacterInformation {
     pub character_id: CharacterId,
@@ -640,6 +641,113 @@ pub struct CharacterInformation {
     pub sex: Sex,
 }
 
+impl CharacterInformation {
+    /// Size of `CHARACTER_INFO` for `PACKETVER_RE_NUM >= 20211103` or
+    /// `PACKETVER_MAIN_NUM >= 20220330` (64 bit hp/sp).
+    const MODERN_SIZE: usize = 175;
+    /// Size of `CHARACTER_INFO` for older clients (32 bit hp/maxhp, 16 bit
+    /// sp/maxsp).
+    const LEGACY_SIZE: usize = 155;
+
+    fn from_bytes_with_layout(byte_reader: &mut ByteReader, legacy: bool) -> ConversionResult<Self> {
+        let character_id = CharacterId::from_bytes(byte_reader)?;
+        let experience = i64::from_bytes(byte_reader)?;
+        let money = i32::from_bytes(byte_reader)?;
+        let job_experience = i64::from_bytes(byte_reader)?;
+        let job_level = i32::from_bytes(byte_reader)?;
+        let body_state = i32::from_bytes(byte_reader)?;
+        let health_state = i32::from_bytes(byte_reader)?;
+        let effect_state = i32::from_bytes(byte_reader)?;
+        let virtue = i32::from_bytes(byte_reader)?;
+        let honor = i32::from_bytes(byte_reader)?;
+        let stat_points = i16::from_bytes(byte_reader)?;
+
+        let (health_points, maximum_health_points, spell_points, maximum_spell_points) = if legacy {
+            (
+                i32::from_bytes(byte_reader)? as i64,
+                i32::from_bytes(byte_reader)? as i64,
+                i16::from_bytes(byte_reader)? as i64,
+                i16::from_bytes(byte_reader)? as i64,
+            )
+        } else {
+            (
+                i64::from_bytes(byte_reader)?,
+                i64::from_bytes(byte_reader)?,
+                i64::from_bytes(byte_reader)?,
+                i64::from_bytes(byte_reader)?,
+            )
+        };
+
+        Ok(Self {
+            character_id,
+            experience,
+            money,
+            job_experience,
+            job_level,
+            body_state,
+            health_state,
+            effect_state,
+            virtue,
+            honor,
+            stat_points,
+            health_points,
+            maximum_health_points,
+            spell_points,
+            maximum_spell_points,
+            movement_speed: i16::from_bytes(byte_reader)?,
+            job_id: JobId::from_bytes(byte_reader)?,
+            head: i16::from_bytes(byte_reader)?,
+            body: i16::from_bytes(byte_reader)?,
+            weapon: i16::from_bytes(byte_reader)?,
+            base_level: i16::from_bytes(byte_reader)?,
+            sp_point: i16::from_bytes(byte_reader)?,
+            accessory: i16::from_bytes(byte_reader)?,
+            shield: i16::from_bytes(byte_reader)?,
+            accessory2: i16::from_bytes(byte_reader)?,
+            accessory3: i16::from_bytes(byte_reader)?,
+            head_palette: i16::from_bytes(byte_reader)?,
+            body_palette: i16::from_bytes(byte_reader)?,
+            name: <String as FromBytesExt>::from_n_bytes(byte_reader, 24)?,
+            strength: u8::from_bytes(byte_reader)?,
+            agility: u8::from_bytes(byte_reader)?,
+            vitality: u8::from_bytes(byte_reader)?,
+            intelligence: u8::from_bytes(byte_reader)?,
+            dexterity: u8::from_bytes(byte_reader)?,
+            luck: u8::from_bytes(byte_reader)?,
+            character_number: u8::from_bytes(byte_reader)?,
+            hair_color: u8::from_bytes(byte_reader)?,
+            b_is_changed_char: i16::from_bytes(byte_reader)?,
+            map_name: <String as FromBytesExt>::from_n_bytes(byte_reader, 16)?,
+            deletion_reverse_date: i32::from_bytes(byte_reader)?,
+            robe_palette: i32::from_bytes(byte_reader)?,
+            character_slot_change_count: i32::from_bytes(byte_reader)?,
+            character_name_change_count: i32::from_bytes(byte_reader)?,
+            sex: Sex::from_bytes(byte_reader)?,
+        })
+    }
+}
+
+impl FromBytes for CharacterInformation {
+    fn from_bytes(byte_reader: &mut ByteReader) -> ConversionResult<Self> {
+        // The character list packet contains a variable number of
+        // `CHARACTER_INFO` records. Since both the packet and the record layout
+        // depend on the server's `PACKETVER`, we detect the record size from the
+        // number of bytes that are still available. Servers have far fewer than
+        // 31 character slots, so a list can never be a multiple of both sizes.
+        let remaining = byte_reader.remaining_len();
+
+        if remaining % Self::MODERN_SIZE == 0 {
+            Self::from_bytes_with_layout(byte_reader, false)
+        } else if remaining % Self::LEGACY_SIZE == 0 {
+            Self::from_bytes_with_layout(byte_reader, true)
+        } else {
+            Err(ConversionError::from_message(format!(
+                "invalid CHARACTER_INFO size: {remaining} bytes remaining"
+            )))
+        }
+    }
+}
+
 #[cfg(feature = "interface")]
 impl rust_state::VecItem for CharacterInformation {
     // TODO: Use CharacterId
@@ -647,6 +755,82 @@ impl rust_state::VecItem for CharacterInformation {
 
     fn get_id(&self) -> Self::Id {
         self.character_id.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn legacy_record(id: u32, name: &str) -> Vec<u8> {
+        let mut record = vec![0; CharacterInformation::LEGACY_SIZE];
+        record[0..4].copy_from_slice(&id.to_le_bytes());
+        record[50..54].copy_from_slice(&123i32.to_le_bytes());
+        record[54..58].copy_from_slice(&456i32.to_le_bytes());
+        record[58..60].copy_from_slice(&78i16.to_le_bytes());
+        record[60..62].copy_from_slice(&90i16.to_le_bytes());
+        let name_bytes = name.as_bytes();
+        record[88..88 + name_bytes.len()].copy_from_slice(name_bytes);
+        record[122..130].copy_from_slice(b"prontera");
+        record
+    }
+
+    fn modern_record(id: u32, name: &str) -> Vec<u8> {
+        let mut record = vec![0; CharacterInformation::MODERN_SIZE];
+        record[0..4].copy_from_slice(&id.to_le_bytes());
+        record[50..58].copy_from_slice(&123i64.to_le_bytes());
+        record[58..66].copy_from_slice(&456i64.to_le_bytes());
+        record[66..74].copy_from_slice(&78i64.to_le_bytes());
+        record[74..82].copy_from_slice(&90i64.to_le_bytes());
+        let name_bytes = name.as_bytes();
+        record[108..108 + name_bytes.len()].copy_from_slice(name_bytes);
+        record[142..150].copy_from_slice(b"prontera");
+        record
+    }
+
+    fn payload(records: &[Vec<u8>]) -> Vec<u8> {
+        let length = 4 + records.iter().map(Vec::len).sum::<usize>();
+        let mut payload = (length as u16).to_le_bytes().to_vec();
+        for record in records {
+            payload.extend_from_slice(record);
+        }
+        payload
+    }
+
+    #[test]
+    fn parses_modern_character_list() {
+        let payload = payload(&[modern_record(1, "Alice"), modern_record(2, "Bob"), modern_record(3, "Carol")]);
+        let mut byte_reader = ByteReader::without_metadata(&payload);
+        let packet = RequestCharacterListSuccessPacket::payload_from_bytes(&mut byte_reader).unwrap();
+
+        assert_eq!(packet.character_information.len(), 3);
+        assert_eq!(packet.character_information[0].character_id.0, 1);
+        assert_eq!(packet.character_information[0].name, "Alice");
+        assert_eq!(packet.character_information[0].health_points, 123);
+        assert_eq!(packet.character_information[2].name, "Carol");
+    }
+
+    #[test]
+    fn parses_legacy_character_list() {
+        let payload = payload(&[legacy_record(1, "Alice"), legacy_record(2, "Bob"), legacy_record(3, "Carol")]);
+        let mut byte_reader = ByteReader::without_metadata(&payload);
+        let packet = RequestCharacterListSuccessPacket::payload_from_bytes(&mut byte_reader).unwrap();
+
+        assert_eq!(packet.character_information.len(), 3);
+        assert_eq!(packet.character_information[0].character_id.0, 1);
+        assert_eq!(packet.character_information[0].name, "Alice");
+        assert_eq!(packet.character_information[0].health_points, 123);
+        assert_eq!(packet.character_information[2].name, "Carol");
+    }
+
+    #[test]
+    fn parses_legacy_character_list_packet() {
+        let payload = payload(&[legacy_record(1, "Alice"), legacy_record(2, "Bob"), legacy_record(3, "Carol")]);
+        let mut byte_reader = ByteReader::without_metadata(&payload);
+        let packet = LegacyRequestCharacterListSuccessPacket::payload_from_bytes(&mut byte_reader).unwrap();
+
+        assert_eq!(packet.character_information.len(), 3);
+        assert_eq!(packet.character_information[1].name, "Bob");
     }
 }
 
@@ -674,7 +858,18 @@ pub struct RequestCharacterListPacket {}
 #[header(0x0B72)]
 #[variable_length]
 pub struct RequestCharacterListSuccessPacket {
-    #[repeating_remaining]
+    #[length_remaining]
+    pub character_information: Vec<CharacterInformation>,
+}
+
+/// Legacy variant of [RequestCharacterListSuccessPacket], sent by servers
+/// with an older `PACKETVER`.
+#[derive(Debug, Clone, Packet, ServerPacket, CharacterServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x099D)]
+#[variable_length]
+pub struct LegacyRequestCharacterListSuccessPacket {
+    #[length_remaining]
     pub character_information: Vec<CharacterInformation>,
 }
 

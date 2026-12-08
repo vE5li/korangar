@@ -306,6 +306,9 @@ where
         let mut cut_off_buffer_base = 0;
         let mut events = Vec::new();
         let mut byte_writer = ByteWriter::with_encoding(UTF_8);
+        // Diagnostic output is opt-in so that normal play doesn't spam the log
+        // when the server sends packet types the client doesn't implement.
+        let log_unhandled_packets = std::env::var_os("KORANGAR_PACKET_LOG").is_some();
 
         loop {
             tokio::select! {
@@ -336,12 +339,25 @@ where
                     byte_reader.set_encoding(UTF_8);
 
                     if read_account_id {
+                        // The account id is sent as four raw bytes before the first
+                        // packet. Wait until all of them arrived instead of assuming
+                        // that the server sends them in a single TCP segment.
+                        if byte_reader.remaining_len() < 4 {
+                            cut_off_buffer_base += received_bytes;
+                            continue;
+                        }
+
                         let account_id = AccountId::from_bytes(&mut byte_reader).unwrap();
                         events.push(NetworkEvent::AccountId { account_id });
                         read_account_id = false;
                     }
 
                     while !byte_reader.is_empty() {
+                        let packet_offset = byte_reader.get_offset();
+                        let packet_header = data
+                            .get(packet_offset..packet_offset + 2)
+                            .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]));
+
                         match packet_handler.process_one(&mut byte_reader) {
                             HandlerResult::Ok(packet_events) => events.extend(packet_events.0.into_iter()),
                             HandlerResult::PacketCutOff => {
@@ -363,10 +379,24 @@ where
                             },
                             // The packet callback can take care of handling these properly.
                             HandlerResult::UnhandledPacket => {
+                                if log_unhandled_packets {
+                                    match packet_header {
+                                        Some(header) => eprintln!("[network] unhandled packet 0x{header:04X}"),
+                                        None => eprintln!("[network] unhandled packet <cut off>"),
+                                    }
+                                }
+
                                 cut_off_buffer_base = 0;
                                 break
                             },
-                            HandlerResult::InternalError(..) => {
+                            HandlerResult::InternalError(error) => {
+                                if log_unhandled_packets {
+                                    match packet_header {
+                                        Some(header) => eprintln!("[network] failed to parse packet 0x{header:04X}: {error:?}"),
+                                        None => eprintln!("[network] failed to parse packet <cut off>: {error:?}"),
+                                    }
+                                }
+
                                 cut_off_buffer_base = 0;
                                 break
                             },

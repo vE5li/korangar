@@ -90,6 +90,13 @@ impl<'a> ByteReader<'a> {
         self.offset
     }
 
+    /// Number of bytes that can still be read before the current limit is
+    /// reached. Unlike [`ByteReader::remaining_bytes`] this does not consume
+    /// any data.
+    pub fn remaining_len(&self) -> usize {
+        self.limit.saturating_sub(self.offset)
+    }
+
     // TODO: Implement this only for readers with metadata that can not be mutated
     // while reading.
     //

@@ -6,6 +6,9 @@ rustflags = ["-C", "target-feature=+aes"]
 
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld.exe"
+# Build a standalone executable: the static CRT avoids a dependency on the
+# Visual C++ Redistributable (`VCRUNTIME140.dll`).
+rustflags = ["-C", "target_cpu=x86-64-v3", "-C", "target-feature=+aes", "-C", "target-feature=+crt-static"]
 
 [target.aarch64-apple-darwin]
 linker = "rust-lld"

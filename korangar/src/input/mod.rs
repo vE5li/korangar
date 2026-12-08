@@ -122,6 +122,12 @@ impl InputSystem {
         self.keys[key_code as usize].set_down(pressed);
     }
 
+    /// Whether the left or the right option (alt) key is currently held down.
+    #[cfg(target_os = "macos")]
+    fn option_down(&self) -> bool {
+        self.get_key(KeyCode::AltLeft).down() || self.get_key(KeyCode::AltRight).down()
+    }
+
     pub fn buffer_character(&mut self, character: char) {
         self.input_buffer.push(character);
     }
@@ -146,7 +152,16 @@ impl InputSystem {
         let mut mouse_click = None;
 
         if self.left_mouse_button.pressed() {
-            if let Some(previous_mouse_button) = self.previous_mouse_button
+            // On macOS mice often have no right button, so a click with the
+            // option key held is treated as a right click there.
+            #[cfg(target_os = "macos")]
+            let is_right_click = self.option_down();
+            #[cfg(not(target_os = "macos"))]
+            let is_right_click = false;
+
+            if is_right_click {
+                mouse_click = Some(korangar_interface::layout::MouseButton::Right);
+            } else if let Some(previous_mouse_button) = self.previous_mouse_button
                 && previous_mouse_button.button == MouseButton::Left
                 && client_tick.0.wrapping_sub(previous_mouse_button.tick.0) <= DOUBLE_CLICK_TIME_MS
             {

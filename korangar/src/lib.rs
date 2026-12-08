@@ -1698,8 +1698,22 @@ impl Client {
                     self.client_state.follow_mut(client_state().inventory()).remove_item(index, amount);
                 }
                 NetworkEvent::SkillTree { skill_information } => {
-                    *self.client_state.follow_mut(client_state().skill_tree().skills()) =
-                        skill_information.into_iter().map(LearnedSkill::new).collect();
+                    *self.client_state.follow_mut(client_state().skill_tree().skills()) = skill_information
+                        .into_iter()
+                        .map(|skill_information| {
+                            let description = self
+                                .library
+                                .get::<SkillDescription>(SkillDescriptionKey {
+                                    skill_id: skill_information.skill_id,
+                                    skill_level: skill_information.skill_level,
+                                })
+                                .to_string();
+                            let skill_id = skill_information.skill_id;
+                            let acquisition = self.library.get::<SkillListInformation>(skill_id).acquisition;
+
+                            LearnedSkill::new(skill_information, description, acquisition)
+                        })
+                        .collect();
                 }
                 NetworkEvent::UpdateEquippedPosition { index, equipped_position } => {
                     self.client_state
@@ -1937,15 +1951,14 @@ impl Client {
                                 .find(|inventory_item| inventory_item.index == item.inventory_index)
                                 .expect("item not in inventory");
 
-                            let name = inventory_item.metadata.name.clone();
-                            let texture = inventory_item.metadata.texture.clone();
                             let quantity = match &inventory_item.details {
                                 korangar_networking::InventoryItemDetails::Regular { amount, .. } => *amount,
                                 korangar_networking::InventoryItemDetails::Equippable { .. } => 1,
                             };
+                            let metadata = inventory_item.metadata.clone();
 
                             SellItem {
-                                metadata: (ResourceMetadata { name, texture }, quantity),
+                                metadata: (metadata, quantity),
                                 inventory_index: item.inventory_index,
                                 price: item.price,
                                 overcharge_price: item.overcharge_price,
@@ -2350,6 +2363,16 @@ impl Client {
                     if option == -1 {
                         self.interface.close_window_with_class(WindowClass::Dialog);
                     }
+                }
+                InputEvent::ShowDescription {
+                    name,
+                    summary,
+                    description,
+                } => {
+                    // Replace the description window if one is already open, so
+                    // that it shows what was clicked last.
+                    self.interface.close_window_with_class(WindowClass::Description);
+                    self.interface.open_window(DescriptionWindow::new(name, summary, description));
                 }
                 InputEvent::MoveItem { source, destination, item } => match (source, destination) {
                     (ItemSource::Inventory, ItemSource::Equipment { position }) => {

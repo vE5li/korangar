@@ -3,6 +3,7 @@ use korangar_interface::element::store::{ElementStore, ElementStoreMut};
 use korangar_interface::element::{BaseLayoutInfo, Element};
 use korangar_interface::event::{ClickHandler, DropHandler, Event, EventQueue};
 use korangar_interface::layout::area::Area;
+use korangar_interface::layout::tooltip::TooltipExt;
 use korangar_interface::layout::{MouseButton, Resolvers, WindowLayout, with_single_resolver};
 use korangar_interface::prelude::{HorizontalAlignment, VerticalAlignment};
 use korangar_networking::{InventoryItem, InventoryItemDetails};
@@ -77,9 +78,32 @@ where
     }
 }
 
+/// Opens the description window of the item in the box.
+struct ItemBoxDescriptionHandler<P> {
+    item_path: P,
+}
+
+impl<P> ClickHandler<ClientState> for ItemBoxDescriptionHandler<P>
+where
+    P: Path<ClientState, InventoryItem<ResourceMetadata>, false>,
+{
+    fn handle_click(&self, state: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
+        // Unwrapping here is fine since we only register the handler if the slot has a
+        // item.
+        let item = state.try_get(&self.item_path).unwrap();
+
+        queue.queue(InputEvent::ShowDescription {
+            name: item.metadata.name.clone(),
+            summary: None,
+            description: item.metadata.description.clone(),
+        });
+    }
+}
+
 pub struct ItemBox<A> {
     item_path: A,
     handler: ItemBoxHandler<A>,
+    description_handler: ItemBoxDescriptionHandler<A>,
     amount_display: AmountDisplay,
 }
 
@@ -94,6 +118,7 @@ where
         Self {
             item_path,
             handler: ItemBoxHandler::new(item_path, source),
+            description_handler: ItemBoxDescriptionHandler { item_path },
             amount_display: AmountDisplay::default(),
         }
     }
@@ -178,6 +203,10 @@ where
 
             if is_hovered {
                 layout.register_click_handler(MouseButton::Left, &self.handler);
+                layout.register_click_handler(MouseButton::Right, &self.description_handler);
+
+                struct ItemBoxTooltip;
+                layout.add_tooltip(&item.metadata.tooltip_text, ItemBoxTooltip.tooltip_id());
             }
 
             if matches!(item.details, InventoryItemDetails::Regular { .. }) {

@@ -1,9 +1,11 @@
 mod baby_job;
+mod item_description;
 mod item_info;
 mod item_name;
 mod item_resource;
 mod job_identity;
 mod map_sky_data;
+mod skill_description;
 mod skill_information;
 mod skill_requirements;
 mod skill_tree;
@@ -17,11 +19,13 @@ use korangar_loaders::FileLoader;
 use mlua::Lua;
 
 pub use self::baby_job::IsBabyJob;
+pub use self::item_description::{ItemDescription, ItemDescriptionKey};
 pub use self::item_info::ItemInfo;
 pub use self::item_name::{ItemName, ItemNameKey};
 pub use self::item_resource::{ItemResource, ItemResourceKey};
 pub use self::job_identity::JobIdentity;
 pub use self::map_sky_data::MapSkyData;
+pub use self::skill_description::{SkillDescription, SkillDescriptionKey};
 pub use self::skill_tree::SkillTreeLayout;
 use crate::loaders::GameFileLoader;
 pub use crate::world::library::skill_information::SkillListInformation;
@@ -33,6 +37,7 @@ pub struct Library {
     item_info_table: <ItemInfo as Table>::Storage,
     map_sky_data_table: <MapSkyData as Table>::Storage,
     skill_information_table: <SkillListInformation as Table>::Storage,
+    skill_description_table: <SkillDescription as Table>::Storage,
     skill_requirements_table: <SkillListRequirements as Table>::Storage,
     skill_tree_table: <SkillTreeLayout as Table>::Storage,
     baby_job_table: <IsBabyJob as Table>::Storage,
@@ -53,6 +58,7 @@ impl Library {
         translations.apply_to_skills(&mut skill_information_table);
 
         let skill_requirements_table = SkillListRequirements::load(game_file_loader)?;
+        let skill_description_table = SkillDescription::load(game_file_loader)?;
         let skill_tree_table = SkillTreeLayout::load(game_file_loader)?;
         let baby_job_table = IsBabyJob::load(game_file_loader)?;
 
@@ -61,6 +67,7 @@ impl Library {
             item_info_table,
             map_sky_data_table,
             skill_information_table,
+            skill_description_table,
             skill_requirements_table,
             skill_tree_table,
             baby_job_table,

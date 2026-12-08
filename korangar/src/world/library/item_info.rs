@@ -2,7 +2,7 @@ use hashbrown::HashMap;
 use mlua::Lua;
 use ragnarok_packets::ItemId;
 
-use super::{HashMapExt, ItemName, ItemResource, Library, LuaExt, Table, fix_encoding};
+use super::{HashMapExt, ItemDescription, ItemName, ItemResource, Library, LuaExt, Table, fix_encoding};
 use crate::loaders::GameFileLoader;
 
 #[derive(Debug, Clone)]
@@ -11,6 +11,8 @@ pub struct ItemInfo {
     pub(super) unidentified_name: ItemName,
     pub(super) identified_resource: ItemResource,
     pub(super) unidentified_resource: ItemResource,
+    pub(super) identified_description: ItemDescription,
+    pub(super) unidentified_description: ItemDescription,
 }
 
 impl Table for ItemInfo {
@@ -30,6 +32,8 @@ impl Table for ItemInfo {
                     unidentified_name: ItemName::from_option(item_table.get("unidentifiedDisplayName").ok().map(fix_encoding)),
                     identified_resource: ItemResource::from_option(item_table.get("identifiedResourceName").ok().map(fix_encoding)),
                     unidentified_resource: ItemResource::from_option(item_table.get("unidentifiedResourceName").ok().map(fix_encoding)),
+                    identified_description: ItemDescription::from_lines(item_table.get("identifiedDescriptionName").ok()),
+                    unidentified_description: ItemDescription::from_lines(item_table.get("unidentifiedDescriptionName").ok()),
                 };
 
                 result.insert(ItemId(item_id), info);
@@ -49,6 +53,8 @@ impl Table for ItemInfo {
             unidentified_name: ItemName::not_found_value(),
             identified_resource: ItemResource::not_found_value(),
             unidentified_resource: ItemResource::not_found_value(),
+            identified_description: ItemDescription::not_found_value(),
+            unidentified_description: ItemDescription::not_found_value(),
         };
         Self::try_get(library, key).unwrap_or(&DEFAULT)
     }

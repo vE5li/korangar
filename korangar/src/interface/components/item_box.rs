@@ -92,8 +92,9 @@ where
         // item.
         let item = state.try_get(&self.item_path).unwrap();
 
-        queue.queue(InputEvent::ShowItemDescription {
+        queue.queue(InputEvent::ShowDescription {
             name: item.metadata.name.clone(),
+            summary: None,
             description: item.metadata.description.clone(),
         });
     }

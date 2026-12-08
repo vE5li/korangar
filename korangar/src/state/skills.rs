@@ -91,6 +91,10 @@ pub struct LearnableSkill {
     pub maximum_level: SkillLevel,
     pub file_name: String,
     pub skill_name: String,
+    /// Description of the skill at its first level.
+    pub description: String,
+    /// Spell point cost of the first level, if the game data has it.
+    pub sp_cost: Option<u16>,
     /// Text shown when hovering the skill.
     pub tooltip_text: String,
     pub can_select_level: bool,
@@ -144,7 +148,7 @@ impl LearnedSkill {
             skill_type,
             spell_point_cost,
             attack_range,
-            tooltip_text: skill_tooltip_text(&skill_name, &description, acquisition),
+            tooltip_text: skill_tooltip_text(&skill_name, Some(spell_point_cost), acquisition),
             skill_name,
             description,
             upgradable: upgradable != 0,

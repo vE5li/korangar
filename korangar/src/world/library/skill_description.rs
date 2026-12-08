@@ -47,11 +47,7 @@ impl std::fmt::Display for SkillDescription {
     }
 }
 
-impl SkillDescription {
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
+impl SkillDescription {}
 
 /// Join the lines of a description table, skipping empty lines.
 fn join_lines(table: &mlua::Table) -> Option<String> {
@@ -171,7 +167,7 @@ mod tests {
         let descriptions = parse_descriptions(table);
 
         assert_eq!(descriptions.len(), 1);
-        assert_eq!(descriptions[0].as_str(), "Inflicts damage.\n^FF0000Damage:^000000 120%");
+        assert_eq!(descriptions[0].to_string(), "Inflicts damage.\n^FF0000Damage:^000000 120%");
     }
 
     #[test]
@@ -185,7 +181,7 @@ mod tests {
         let descriptions = parse_descriptions(table);
 
         assert_eq!(descriptions.len(), 2);
-        assert_eq!(descriptions[0].as_str(), "Level one.");
-        assert_eq!(descriptions[1].as_str(), "Level two.");
+        assert_eq!(descriptions[0].to_string(), "Level one.");
+        assert_eq!(descriptions[1].to_string(), "Level two.");
     }
 }

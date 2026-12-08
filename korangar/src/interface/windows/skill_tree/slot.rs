@@ -11,6 +11,7 @@ use rust_state::{Path, State};
 use super::{SkillTreeWindowState, SkillTreeWindowStatePathExt};
 use crate::graphics::{Color, ShadowPadding};
 use crate::input::{InputEvent, MouseInputMode};
+use crate::interface::components::skill_description_text;
 use crate::interface::resource::SkillSource;
 use crate::loaders::OverflowBehavior;
 use crate::renderer::LayoutExt;
@@ -117,6 +118,41 @@ where
     }
 }
 
+/// Opens the description window of the skill in the slot.
+struct SkillSlotDescriptionHandler<A, B> {
+    learnable_skill_path: A,
+    learned_skill_path: B,
+}
+
+impl<A, B> ClickHandler<ClientState> for SkillSlotDescriptionHandler<A, B>
+where
+    A: Path<ClientState, LearnableSkill, false>,
+    B: Path<ClientState, LearnedSkill, false>,
+{
+    fn handle_click(&self, state: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
+        // Unwrapping here is fine since we only register the handler if the slot has a
+        // skill.
+        let learnable_skill = state.try_get(&self.learnable_skill_path).unwrap();
+        let learned_skill = state.try_get(&self.learned_skill_path);
+
+        let (name, summary, description) = skill_description_text(
+            &learnable_skill.skill_name,
+            (
+                &learnable_skill.description,
+                learnable_skill.sp_cost,
+                learnable_skill.maximum_level.0,
+            ),
+            learned_skill.map(|skill| (skill.description.as_str(), skill.skill_level.0, skill.spell_point_cost)),
+        );
+
+        queue.queue(InputEvent::ShowDescription {
+            name,
+            summary,
+            description,
+        });
+    }
+}
+
 struct ChooseLowerClickHandler<A, B> {
     learned_skill_path: A,
     window_state_path: B,
@@ -201,6 +237,7 @@ pub struct SkillSlot<A, B, C> {
     learned_skill_path: B,
     window_state_path: C,
     click_handler: SkillSlotClickHandler<A, B, C>,
+    description_handler: SkillSlotDescriptionHandler<A, B>,
     choose_lower_handler: ChooseLowerClickHandler<B, C>,
     choose_higher_handler: ChooseHigherClickHandler<B, C>,
     level_display: LevelDisplay,
@@ -218,6 +255,10 @@ where
             learned_skill_path,
             window_state_path,
             click_handler: SkillSlotClickHandler::new(learnable_skill_path, learned_skill_path, window_state_path, source),
+            description_handler: SkillSlotDescriptionHandler {
+                learnable_skill_path,
+                learned_skill_path,
+            },
             choose_lower_handler: ChooseLowerClickHandler::new(learned_skill_path, window_state_path),
             choose_higher_handler: ChooseHigherClickHandler::new(learned_skill_path, window_state_path),
             level_display: LevelDisplay::default(),
@@ -450,6 +491,7 @@ where
 
             if is_hovered {
                 layout.register_click_handler(MouseButton::Left, &self.click_handler);
+                layout.register_click_handler(MouseButton::Right, &self.description_handler);
 
                 struct SkillSlotTooltip;
                 layout.add_tooltip(&skill.tooltip_text, SkillSlotTooltip.tooltip_id());

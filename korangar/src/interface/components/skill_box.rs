@@ -9,6 +9,7 @@ use rust_state::{Path, State};
 
 use crate::graphics::{Color, CornerDiameter, ShadowPadding};
 use crate::input::{InputEvent, MouseInputMode};
+use crate::interface::components::skill_description_text;
 use crate::interface::resource::SkillSource;
 use crate::loaders::{FontSize, OverflowBehavior};
 use crate::renderer::LayoutExt;
@@ -88,10 +89,46 @@ where
     }
 }
 
+/// Opens the description window of the skill in the box.
+struct SkillBoxDescriptionHandler<A, B> {
+    learnable_skill_path: A,
+    learned_skill_path: B,
+}
+
+impl<A, B> ClickHandler<ClientState> for SkillBoxDescriptionHandler<A, B>
+where
+    A: Path<ClientState, LearnableSkill, false>,
+    B: Path<ClientState, LearnedSkill, false>,
+{
+    fn handle_click(&self, state: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
+        // Unwrapping here is fine since we only register the handler if the slot has a
+        // skill.
+        let learnable_skill = state.try_get(&self.learnable_skill_path).unwrap();
+        let learned_skill = state.try_get(&self.learned_skill_path);
+
+        let (name, summary, description) = skill_description_text(
+            &learnable_skill.skill_name,
+            (
+                &learnable_skill.description,
+                learnable_skill.sp_cost,
+                learnable_skill.maximum_level.0,
+            ),
+            learned_skill.map(|skill| (skill.description.as_str(), skill.skill_level.0, skill.spell_point_cost)),
+        );
+
+        queue.queue(InputEvent::ShowDescription {
+            name,
+            summary,
+            description,
+        });
+    }
+}
+
 pub struct SkillBox<A, B> {
     learnable_skill_path: A,
     learned_skill_path: B,
     handler: SkillBoxHandler<A>,
+    description_handler: SkillBoxDescriptionHandler<A, B>,
     level_display: LevelDisplay,
     source: SkillSource,
 }
@@ -109,6 +146,10 @@ where
             learnable_skill_path,
             learned_skill_path,
             handler: SkillBoxHandler::new(learnable_skill_path, source),
+            description_handler: SkillBoxDescriptionHandler {
+                learnable_skill_path,
+                learned_skill_path,
+            },
             level_display: LevelDisplay::default(),
             source,
         }
@@ -213,6 +254,7 @@ where
 
             if is_hovered {
                 layout.register_click_handler(MouseButton::Left, &self.handler);
+                layout.register_click_handler(MouseButton::Right, &self.description_handler);
 
                 struct SkillBoxTooltip;
                 layout.add_tooltip(&learnable_skill.tooltip_text, SkillBoxTooltip.tooltip_id());

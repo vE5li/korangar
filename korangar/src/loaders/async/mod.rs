@@ -279,23 +279,25 @@ impl AsyncLoader {
         let sprite = self.request_skill_sprite_load(skill_id, &path);
         let actions = self.request_skill_actions_load(skill_id, &path);
 
+        let description = self
+            .library
+            .get::<SkillDescription>(SkillDescriptionKey {
+                skill_id,
+                // Skills that are not learned are shown with the description of
+                // their first level.
+                skill_level: SkillLevel(1),
+            })
+            .to_string();
+        let sp_cost = skill_information.sp_amount.first().copied();
+
         LearnableSkill {
             skill_id,
             maximum_level: skill_information.maximum_level,
             file_name: skill_information.file_name.clone(),
             skill_name: skill_information.name.clone(),
-            tooltip_text: skill_tooltip_text(
-                &skill_information.name,
-                self.library
-                    .get::<SkillDescription>(SkillDescriptionKey {
-                        skill_id,
-                        // Skills in the skill tree are shown with the description of
-                        // their first level.
-                        skill_level: SkillLevel(1),
-                    })
-                    .as_str(),
-                skill_information.acquisition,
-            ),
+            description,
+            sp_cost,
+            tooltip_text: skill_tooltip_text(&skill_information.name, sp_cost, skill_information.acquisition),
             can_select_level: skill_information.can_select_level,
             acquisition: skill_information.acquisition,
             required_skills: skill_requirements.required_skills.clone(),

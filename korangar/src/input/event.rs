@@ -146,11 +146,13 @@ pub enum InputEvent {
         /// Id of the option.
         option: i8,
     },
-    /// Show the description window of an item.
-    ShowItemDescription {
-        /// Display name of the item.
+    /// Show the description window of an item or a skill.
+    ShowDescription {
+        /// Name shown in the title of the window.
         name: String,
-        /// Description of the item.
+        /// Line shown between the name and the description.
+        summary: Option<String>,
+        /// Description shown in the window.
         description: String,
     },
     /// Move an item in the user interface.

@@ -9,6 +9,7 @@ mod character_selection;
 mod chat;
 #[cfg(feature = "debug")]
 mod commands;
+mod description;
 mod dialog;
 mod equipment;
 mod error;
@@ -21,7 +22,6 @@ mod graphics_settings;
 mod hotbar;
 mod interface_settings;
 mod inventory;
-mod item_description;
 mod login;
 #[cfg(feature = "debug")]
 mod maps;
@@ -54,6 +54,7 @@ pub use self::character_selection::CharacterSelectionWindow;
 pub use self::chat::{ChatTextBox, ChatWindow, ChatWindowState};
 #[cfg(feature = "debug")]
 pub use self::commands::CommandsWindow;
+pub use self::description::DescriptionWindow;
 pub use self::dialog::{DialogWindow, DialogWindowState};
 pub use self::equipment::EquipmentWindow;
 pub use self::error::ErrorWindow;
@@ -66,7 +67,6 @@ pub use self::graphics_settings::GraphicsSettingsWindow;
 pub use self::hotbar::HotbarWindow;
 pub use self::interface_settings::InterfaceSettingsWindow;
 pub use self::inventory::InventoryWindow;
-pub use self::item_description::ItemDescriptionWindow;
 pub use self::login::{LoginWindow, LoginWindowState, LoginWindowStatePathExt};
 #[cfg(feature = "debug")]
 pub use self::maps::MapsWindow;
@@ -102,7 +102,7 @@ pub enum WindowClass {
     GraphicsSettings,
     Hotbar,
     Inventory,
-    ItemDescription,
+    Description,
     Equipment,
     SkillTree,
     Stats,

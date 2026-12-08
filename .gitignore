@@ -4,6 +4,8 @@ target/
 # Korangar
 dist/
 packaging/.cache/
+# The server configuration is local. Start from sclientinfo.xml.dist.
+korangar/archive/data/sclientinfo.xml
 korangar/archive/data/font/*
 korangar/client/
 korangar/cache/

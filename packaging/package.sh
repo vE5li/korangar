@@ -57,6 +57,14 @@ if [[ ! -d "$DATA_DIR/archive" ]]; then
     exit 1
 fi
 
+if [[ ! -f "$DATA_DIR/archive/data/sclientinfo.xml" ]]; then
+    echo "error: $DATA_DIR/archive/data/sclientinfo.xml is missing." >&2
+    echo "       The server configuration is not part of the repository. Copy" >&2
+    echo "       archive/data/sclientinfo.xml.dist to archive/data/sclientinfo.xml" >&2
+    echo "       and enter the address of your login server there." >&2
+    exit 1
+fi
+
 echo "==> Packaging $PACKAGE_NAME $VERSION"
 echo "    repository: $ROOT_DIR"
 echo "    data:       $DATA_DIR"

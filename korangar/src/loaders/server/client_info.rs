@@ -339,3 +339,20 @@ where
         _ => panic!("boolean tags may not have any data inside"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shipped template must always be a valid configuration.
+    #[test]
+    fn parses_template() {
+        const TEMPLATE: &str = include_str!("../../../archive/data/sclientinfo.xml.dist");
+
+        let client_info: ClientInfo = quick_xml::de::from_str(TEMPLATE).unwrap();
+
+        assert_eq!(client_info.services.len(), 1);
+        assert_eq!(client_info.services[0].address, "49.12.109.207");
+        assert_eq!(client_info.services[0].port, 6900);
+    }
+}

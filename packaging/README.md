@@ -18,6 +18,21 @@ Korangar/
 Both clients load the shared `archive/`, `data.grf` and `rdata.grf` from the
 package root, so the game data is only included once.
 
+## Server configuration
+
+The server the client connects to is configured in
+`korangar/archive/data/sclientinfo.xml`. This file is not part of the
+repository, so that every build can use its own server. Copy the template and
+enter the address of the login server:
+
+```bash
+cp korangar/archive/data/sclientinfo.xml.dist korangar/archive/data/sclientinfo.xml
+```
+
+`package.sh` stops with an error if the file is missing. The copied file is
+included in the package as-is; `SERVER_ADDRESS` and `SERVER_PORT` can be used
+to overwrite the address for a single package.
+
 ## Windows shader compiler
 
 The client uses wgpu's DX12 backend, which needs the DirectX Shader Compiler at

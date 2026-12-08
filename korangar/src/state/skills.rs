@@ -5,6 +5,7 @@ use korangar_interface::element::StateElement;
 use ragnarok_packets::{AttackRange, JobId, SkillId, SkillInformation, SkillLevel, SkillType};
 use rust_state::{Path, PathExt, RustState, Selector};
 
+use crate::interface::components::skill_tooltip_text;
 use crate::loaders::Sprite;
 use crate::state::ClientState;
 use crate::world::{Actions, Library, SkillListKey, SkillListRequirements, SpriteAnimationState};
@@ -90,6 +91,8 @@ pub struct LearnableSkill {
     pub maximum_level: SkillLevel,
     pub file_name: String,
     pub skill_name: String,
+    /// Text shown when hovering the skill.
+    pub tooltip_text: String,
     pub can_select_level: bool,
     pub acquisition: SkillAcquisition,
     // TODO: Unhide this
@@ -114,6 +117,10 @@ pub struct LearnedSkill {
     pub spell_point_cost: u16,
     pub attack_range: AttackRange,
     pub skill_name: String,
+    /// Description of the skill at its current level.
+    pub description: String,
+    /// Text shown when hovering the skill.
+    pub tooltip_text: String,
     pub upgradable: bool,
 }
 
@@ -128,6 +135,8 @@ impl LearnedSkill {
             skill_name,
             upgradable,
         }: SkillInformation,
+        description: String,
+        acquisition: SkillAcquisition,
     ) -> Self {
         LearnedSkill {
             skill_id,
@@ -135,7 +144,9 @@ impl LearnedSkill {
             skill_type,
             spell_point_cost,
             attack_range,
+            tooltip_text: skill_tooltip_text(&skill_name, &description, acquisition),
             skill_name,
+            description,
             upgradable: upgradable != 0,
         }
     }

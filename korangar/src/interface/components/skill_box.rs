@@ -215,7 +215,7 @@ where
                 layout.register_click_handler(MouseButton::Left, &self.handler);
 
                 struct SkillBoxTooltip;
-                layout.add_tooltip(&learnable_skill.skill_name, SkillBoxTooltip.tooltip_id());
+                layout.add_tooltip(&learnable_skill.tooltip_text, SkillBoxTooltip.tooltip_id());
             }
 
             layout.add_text(

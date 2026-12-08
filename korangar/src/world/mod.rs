@@ -70,4 +70,6 @@ impl<K> ResourceSet<'_, K> {
 pub struct ResourceMetadata {
     pub texture: Option<Arc<Texture>>,
     pub name: String,
+    /// Text shown when hovering the item.
+    pub tooltip_text: String,
 }

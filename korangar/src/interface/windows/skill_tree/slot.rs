@@ -452,7 +452,7 @@ where
                 layout.register_click_handler(MouseButton::Left, &self.click_handler);
 
                 struct SkillSlotTooltip;
-                layout.add_tooltip(&skill.skill_name, SkillSlotTooltip.tooltip_id());
+                layout.add_tooltip(&skill.tooltip_text, SkillSlotTooltip.tooltip_id());
 
                 state.update_value(self.window_state_path.highlighted_skill(), Some(skill.skill_id));
             }

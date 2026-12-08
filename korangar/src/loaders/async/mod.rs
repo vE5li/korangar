@@ -7,19 +7,21 @@ use korangar_debug::logging::print_debug;
 #[cfg(feature = "debug")]
 use korangar_debug::profiling::Profiler;
 use korangar_networking::{InventoryItem, NoMetadata, ShopItem};
-use ragnarok_packets::{ClientTick, EntityId, ItemId, JobId, SkillId, TilePosition};
+use ragnarok_packets::{ClientTick, EntityId, ItemId, JobId, SkillId, SkillLevel, TilePosition};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::graphics::Texture;
 use crate::init_tls_rand;
+use crate::interface::components::{item_tooltip_text, skill_tooltip_text};
 use crate::loaders::error::LoadError;
 use crate::loaders::{ActionLoader, AnimationLoader, ImageType, MapLoader, ModelLoader, Sprite, SpriteLoader, TextureLoader, VideoLoader};
 use crate::state::skills::{LearnableSkill, SkillTabLayout, SkillTreeLayout};
 #[cfg(feature = "debug")]
 use crate::threads;
 use crate::world::{
-    Actions, AnimationData, EntityType, ItemName, ItemNameKey, ItemResource, ItemResourceKey, Library, Map, ResourceMetadata,
-    SkillListInformation, SkillListKey, SkillListRequirements, SpriteAnimationState,
+    Actions, AnimationData, EntityType, ItemDescription, ItemDescriptionKey, ItemName, ItemNameKey, ItemResource, ItemResourceKey, Library,
+    Map, ResourceMetadata, SkillDescription, SkillDescriptionKey, SkillListInformation, SkillListKey, SkillListRequirements,
+    SpriteAnimationState,
 };
 
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
@@ -217,8 +219,20 @@ impl AsyncLoader {
                 is_identified,
             })
             .to_string();
+        let description = self
+            .library
+            .get::<ItemDescription>(ItemDescriptionKey {
+                item_id: item.item_id,
+                is_identified,
+            })
+            .to_string();
+        let tooltip_text = item_tooltip_text(&name, &description);
 
-        let metadata = ResourceMetadata { texture, name };
+        let metadata = ResourceMetadata {
+            texture,
+            name,
+            tooltip_text,
+        };
 
         InventoryItem { metadata, ..item }
     }
@@ -237,8 +251,20 @@ impl AsyncLoader {
                 is_identified: true,
             })
             .to_string();
+        let description = self
+            .library
+            .get::<ItemDescription>(ItemDescriptionKey {
+                item_id: item.item_id,
+                is_identified: true,
+            })
+            .to_string();
+        let tooltip_text = item_tooltip_text(&name, &description);
 
-        let metadata = ResourceMetadata { texture, name };
+        let metadata = ResourceMetadata {
+            texture,
+            name,
+            tooltip_text,
+        };
 
         ShopItem { metadata, ..item }
     }
@@ -256,6 +282,18 @@ impl AsyncLoader {
             maximum_level: skill_information.maximum_level,
             file_name: skill_information.file_name.clone(),
             skill_name: skill_information.name.clone(),
+            tooltip_text: skill_tooltip_text(
+                &skill_information.name,
+                self.library
+                    .get::<SkillDescription>(SkillDescriptionKey {
+                        skill_id,
+                        // Skills in the skill tree are shown with the description of
+                        // their first level.
+                        skill_level: SkillLevel(1),
+                    })
+                    .as_str(),
+                skill_information.acquisition,
+            ),
             can_select_level: skill_information.can_select_level,
             acquisition: skill_information.acquisition,
             required_skills: skill_requirements.required_skills.clone(),

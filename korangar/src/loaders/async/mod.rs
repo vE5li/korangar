@@ -231,6 +231,7 @@ impl AsyncLoader {
         let metadata = ResourceMetadata {
             texture,
             name,
+            description,
             tooltip_text,
         };
 
@@ -263,6 +264,7 @@ impl AsyncLoader {
         let metadata = ResourceMetadata {
             texture,
             name,
+            description,
             tooltip_text,
         };
 

@@ -78,9 +78,31 @@ where
     }
 }
 
+/// Opens the description window of the item in the box.
+struct ItemBoxDescriptionHandler<P> {
+    item_path: P,
+}
+
+impl<P> ClickHandler<ClientState> for ItemBoxDescriptionHandler<P>
+where
+    P: Path<ClientState, InventoryItem<ResourceMetadata>, false>,
+{
+    fn handle_click(&self, state: &State<ClientState>, queue: &mut EventQueue<ClientState>) {
+        // Unwrapping here is fine since we only register the handler if the slot has a
+        // item.
+        let item = state.try_get(&self.item_path).unwrap();
+
+        queue.queue(InputEvent::ShowItemDescription {
+            name: item.metadata.name.clone(),
+            description: item.metadata.description.clone(),
+        });
+    }
+}
+
 pub struct ItemBox<A> {
     item_path: A,
     handler: ItemBoxHandler<A>,
+    description_handler: ItemBoxDescriptionHandler<A>,
     amount_display: AmountDisplay,
 }
 
@@ -95,6 +117,7 @@ where
         Self {
             item_path,
             handler: ItemBoxHandler::new(item_path, source),
+            description_handler: ItemBoxDescriptionHandler { item_path },
             amount_display: AmountDisplay::default(),
         }
     }
@@ -179,6 +202,7 @@ where
 
             if is_hovered {
                 layout.register_click_handler(MouseButton::Left, &self.handler);
+                layout.register_click_handler(MouseButton::Right, &self.description_handler);
 
                 struct ItemBoxTooltip;
                 layout.add_tooltip(&item.metadata.tooltip_text, ItemBoxTooltip.tooltip_id());

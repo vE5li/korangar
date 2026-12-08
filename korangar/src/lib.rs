@@ -2364,6 +2364,12 @@ impl Client {
                         self.interface.close_window_with_class(WindowClass::Dialog);
                     }
                 }
+                InputEvent::ShowItemDescription { name, description } => {
+                    // Replace the description window if one is already open, so
+                    // that it shows the item that was clicked last.
+                    self.interface.close_window_with_class(WindowClass::ItemDescription);
+                    self.interface.open_window(ItemDescriptionWindow::new(name, description));
+                }
                 InputEvent::MoveItem { source, destination, item } => match (source, destination) {
                     (ItemSource::Inventory, ItemSource::Equipment { position }) => {
                         let _ = self.networking_system.request_item_equip(item.index, position);

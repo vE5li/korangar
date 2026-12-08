@@ -146,6 +146,13 @@ pub enum InputEvent {
         /// Id of the option.
         option: i8,
     },
+    /// Show the description window of an item.
+    ShowItemDescription {
+        /// Display name of the item.
+        name: String,
+        /// Description of the item.
+        description: String,
+    },
     /// Move an item in the user interface.
     MoveItem {
         /// Source of the move.

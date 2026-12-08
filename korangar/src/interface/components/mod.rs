@@ -3,14 +3,22 @@ pub mod skill_box;
 
 use crate::state::skills::SkillAcquisition;
 
-/// Color code for text that marks a skill as not available, followed by the
-/// code that resets the text to the tooltip color.
 const NOT_AVAILABLE_COLOR_CODE: &str = "^FF6060";
+/// Color code for the text of the highlight color, followed by the code that
+/// resets the text to the tooltip color.
+const HIGHLIGHT_COLOR_CODE: &str = "^000001";
 const RESET_COLOR_CODE: &str = "^000000";
 
-/// Text shown when hovering an item: its name and description.
+/// Hint in the item tooltip that tells how the description window is opened.
+#[cfg(target_os = "macos")]
+const DETAIL_HINT: &str = "[+ Option Click]";
+#[cfg(not(target_os = "macos"))]
+const DETAIL_HINT: &str = "[+ Right Click]";
+
+/// Text shown when hovering an item: its name, its description and a hint on
+/// how to open its description window.
 pub fn item_tooltip_text(name: &str, description: &str) -> String {
-    format!("{name}\n{description}")
+    format!("{name}\n{description}\n{HIGHLIGHT_COLOR_CODE}{DETAIL_HINT}{RESET_COLOR_CODE}")
 }
 
 /// Text shown when hovering a skill: its name, an optional `[Not Available]`
@@ -33,7 +41,10 @@ mod tests {
 
     #[test]
     fn item_tooltip_has_name_and_description() {
-        assert_eq!(item_tooltip_text("Red Potion", "Heals."), "Red Potion\nHeals.");
+        assert_eq!(item_tooltip_text("Red Potion", "Heals.").lines().take(2).collect::<Vec<_>>(), [
+            "Red Potion",
+            "Heals."
+        ]);
     }
 
     #[test]
@@ -47,5 +58,13 @@ mod tests {
 
         assert!(text.contains("[Not Available]"));
         assert!(text.ends_with("\nDoes."));
+    }
+
+    #[test]
+    fn item_tooltip_ends_with_detail_hint() {
+        let text = item_tooltip_text("Red Potion", "Heals.");
+
+        assert!(text.starts_with("Red Potion\nHeals.\n"));
+        assert!(text.ends_with(&format!("{HIGHLIGHT_COLOR_CODE}{DETAIL_HINT}{RESET_COLOR_CODE}")));
     }
 }

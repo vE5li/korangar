@@ -21,6 +21,7 @@ mod graphics_settings;
 mod hotbar;
 mod interface_settings;
 mod inventory;
+mod item_description;
 mod login;
 #[cfg(feature = "debug")]
 mod maps;
@@ -65,6 +66,7 @@ pub use self::graphics_settings::GraphicsSettingsWindow;
 pub use self::hotbar::HotbarWindow;
 pub use self::interface_settings::InterfaceSettingsWindow;
 pub use self::inventory::InventoryWindow;
+pub use self::item_description::ItemDescriptionWindow;
 pub use self::login::{LoginWindow, LoginWindowState, LoginWindowStatePathExt};
 #[cfg(feature = "debug")]
 pub use self::maps::MapsWindow;
@@ -100,6 +102,7 @@ pub enum WindowClass {
     GraphicsSettings,
     Hotbar,
     Inventory,
+    ItemDescription,
     Equipment,
     SkillTree,
     Stats,

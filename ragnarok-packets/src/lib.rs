@@ -7,7 +7,8 @@ mod position;
 use std::net::Ipv4Addr;
 
 use ragnarok_bytes::{
-    ByteConvertable, ByteReader, ByteWriter, ConversionError, ConversionResult, ConversionResultExt, FixedByteSize, FromBytes, ToBytes,
+    ByteConvertable, ByteReader, ByteWriter, ConversionError, ConversionResult, ConversionResultExt, FixedByteSize, FromBytes,
+    FromBytesExt, ToBytes,
 };
 #[cfg(feature = "derive")]
 pub use ragnarok_macros::{CharacterServer, ClientPacket, LoginServer, MapServer, Packet, ServerPacket};
@@ -305,7 +306,7 @@ pub struct CharacterListPacket {
     pub vip_slot_count: u8,
     #[new_default]
     pub unknown: [u8; 20],
-    #[repeating_remaining]
+    #[length_remaining]
     pub character_information: Vec<CharacterInformation>,
 }
 
@@ -563,11 +564,70 @@ pub struct MapServerLoginPacket {
     pub unknown: [u8; 4],
 }
 
+/// Map-server login packet used by the 2018-05-30 client.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0888)]
+pub struct MapServerLoginPacket20180530 {
+    pub account_id: AccountId,
+    pub character_id: CharacterId,
+    pub login_id1: u32,
+    pub client_tick: ClientTick,
+    pub sex: Sex,
+}
+
 #[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[header(0x0283)]
 pub struct Packet8302 {
     pub entity_id: EntityId,
+}
+
+/// Opaque variable-length 2018 inventory packet. The client can safely ignore
+/// the item contents while still consuming the packet from the TCP stream.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0991)]
+#[variable_length]
+pub struct RegularItemListPacket20180530 {
+    #[length_remaining]
+    pub data: Vec<u8>,
+}
+
+/// Opaque variable-length 2018 equipment packet.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0992)]
+#[variable_length]
+pub struct EquippableItemListPacket20180530 {
+    #[length_remaining]
+    pub data: Vec<u8>,
+}
+
+/// Opaque fixed-size item pickup notification for the 2018 protocol.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0990)]
+pub struct ItemPickupNotification20180530 {
+    pub data: [u8; 29],
+}
+
+/// Fixed-size item pickup notification used by the 2018 protocol.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0A0C)]
+pub struct ItemPickupNotification20180530V6 {
+    pub data: [u8; 54],
+}
+
+/// Variable-length version-6 equipment inventory list used by 2018 clients.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0A0D)]
+#[variable_length]
+pub struct EquippableInventoryListPacket20180530V6 {
+    #[length_remaining]
+    pub data: Vec<u8>,
 }
 
 /// Sent by the client to the character server when the player tries to create
@@ -589,7 +649,7 @@ pub struct CreateCharacterPacket {
     pub sex: Sex,
 }
 
-#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[derive(Debug, Clone, ToBytes, FixedByteSize)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 pub struct CharacterInformation {
     pub character_id: CharacterId,
@@ -640,6 +700,242 @@ pub struct CharacterInformation {
     pub sex: Sex,
 }
 
+impl CharacterInformation {
+    /// Size of `CHARACTER_INFO` for older clients (32 bit hp/maxhp, 16 bit
+    /// sp/maxsp).
+    const LEGACY_SIZE: usize = 155;
+    /// Size of `CHARACTER_INFO` for `PACKETVER_RE_NUM >= 20211103` or
+    /// `PACKETVER_MAIN_NUM >= 20220330` (64 bit hp/sp).
+    const MODERN_SIZE: usize = 175;
+
+    fn from_bytes_with_layout(byte_reader: &mut ByteReader, legacy: bool) -> ConversionResult<Self> {
+        let character_id = CharacterId::from_bytes(byte_reader)?;
+        let experience = i64::from_bytes(byte_reader)?;
+        let money = i32::from_bytes(byte_reader)?;
+        let job_experience = i64::from_bytes(byte_reader)?;
+        let job_level = i32::from_bytes(byte_reader)?;
+        let body_state = i32::from_bytes(byte_reader)?;
+        let health_state = i32::from_bytes(byte_reader)?;
+        let effect_state = i32::from_bytes(byte_reader)?;
+        let virtue = i32::from_bytes(byte_reader)?;
+        let honor = i32::from_bytes(byte_reader)?;
+        let stat_points = i16::from_bytes(byte_reader)?;
+
+        let (health_points, maximum_health_points, spell_points, maximum_spell_points) = if legacy {
+            (
+                i32::from_bytes(byte_reader)? as i64,
+                i32::from_bytes(byte_reader)? as i64,
+                i16::from_bytes(byte_reader)? as i64,
+                i16::from_bytes(byte_reader)? as i64,
+            )
+        } else {
+            (
+                i64::from_bytes(byte_reader)?,
+                i64::from_bytes(byte_reader)?,
+                i64::from_bytes(byte_reader)?,
+                i64::from_bytes(byte_reader)?,
+            )
+        };
+
+        Ok(Self {
+            character_id,
+            experience,
+            money,
+            job_experience,
+            job_level,
+            body_state,
+            health_state,
+            effect_state,
+            virtue,
+            honor,
+            stat_points,
+            health_points,
+            maximum_health_points,
+            spell_points,
+            maximum_spell_points,
+            movement_speed: i16::from_bytes(byte_reader)?,
+            job_id: JobId::from_bytes(byte_reader)?,
+            head: i16::from_bytes(byte_reader)?,
+            body: i16::from_bytes(byte_reader)?,
+            weapon: i16::from_bytes(byte_reader)?,
+            base_level: i16::from_bytes(byte_reader)?,
+            sp_point: i16::from_bytes(byte_reader)?,
+            accessory: i16::from_bytes(byte_reader)?,
+            shield: i16::from_bytes(byte_reader)?,
+            accessory2: i16::from_bytes(byte_reader)?,
+            accessory3: i16::from_bytes(byte_reader)?,
+            head_palette: i16::from_bytes(byte_reader)?,
+            body_palette: i16::from_bytes(byte_reader)?,
+            name: <String as FromBytesExt>::from_n_bytes(byte_reader, 24)?,
+            strength: u8::from_bytes(byte_reader)?,
+            agility: u8::from_bytes(byte_reader)?,
+            vitality: u8::from_bytes(byte_reader)?,
+            intelligence: u8::from_bytes(byte_reader)?,
+            dexterity: u8::from_bytes(byte_reader)?,
+            luck: u8::from_bytes(byte_reader)?,
+            character_number: u8::from_bytes(byte_reader)?,
+            hair_color: u8::from_bytes(byte_reader)?,
+            b_is_changed_char: i16::from_bytes(byte_reader)?,
+            map_name: <String as FromBytesExt>::from_n_bytes(byte_reader, 16)?,
+            deletion_reverse_date: i32::from_bytes(byte_reader)?,
+            robe_palette: i32::from_bytes(byte_reader)?,
+            character_slot_change_count: i32::from_bytes(byte_reader)?,
+            character_name_change_count: i32::from_bytes(byte_reader)?,
+            sex: Sex::from_bytes(byte_reader)?,
+        })
+    }
+}
+
+impl FromBytes for CharacterInformation {
+    fn from_bytes(byte_reader: &mut ByteReader) -> ConversionResult<Self> {
+        // The character list packet contains a variable number of
+        // `CHARACTER_INFO` records. Since both the packet and the record layout
+        // depend on the server's `PACKETVER`, we detect the record size from the
+        // number of bytes that are still available. Servers have far fewer than
+        // 31 character slots, so a list can never be a multiple of both sizes.
+        let remaining = byte_reader.remaining_len();
+
+        if remaining % Self::MODERN_SIZE == 0 {
+            Self::from_bytes_with_layout(byte_reader, false)
+        } else if remaining % Self::LEGACY_SIZE == 0 {
+            Self::from_bytes_with_layout(byte_reader, true)
+        } else {
+            Err(ConversionError::from_message(format!(
+                "invalid CHARACTER_INFO size: {remaining} bytes remaining"
+            )))
+        }
+    }
+}
+
+/// Character data sent by the 2018-05-30 client protocol.
+///
+/// The 2018 protocol uses 32-bit HP values and 16-bit SP values. The client
+/// representation widened those fields in 2022-03-30.
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+pub struct CharacterInformation20180530 {
+    pub character_id: CharacterId,
+    pub experience: i64,
+    pub money: i32,
+    pub job_experience: i64,
+    pub job_level: i32,
+    pub body_state: i32,
+    pub health_state: i32,
+    pub effect_state: i32,
+    pub virtue: i32,
+    pub honor: i32,
+    pub stat_points: i16,
+    pub health_points: i32,
+    pub maximum_health_points: i32,
+    pub spell_points: i16,
+    pub maximum_spell_points: i16,
+    pub movement_speed: i16,
+    pub job_id: JobId,
+    pub head: i16,
+    pub body: i16,
+    pub weapon: i16,
+    pub base_level: i16,
+    pub sp_point: i16,
+    pub accessory: i16,
+    pub shield: i16,
+    pub accessory2: i16,
+    pub accessory3: i16,
+    pub head_palette: i16,
+    pub body_palette: i16,
+    #[length(24)]
+    pub name: String,
+    pub strength: u8,
+    pub agility: u8,
+    pub vitality: u8,
+    pub intelligence: u8,
+    pub dexterity: u8,
+    pub luck: u8,
+    pub character_number: u8,
+    pub hair_color: u8,
+    pub b_is_changed_char: i16,
+    #[length(16)]
+    pub map_name: String,
+    pub deletion_reverse_date: i32,
+    pub robe_palette: i32,
+    pub character_slot_change_count: i32,
+    pub character_name_change_count: i32,
+    pub sex: Sex,
+}
+
+impl From<CharacterInformation20180530> for CharacterInformation {
+    fn from(character: CharacterInformation20180530) -> Self {
+        Self {
+            character_id: character.character_id,
+            experience: character.experience,
+            money: character.money,
+            job_experience: character.job_experience,
+            job_level: character.job_level,
+            body_state: character.body_state,
+            health_state: character.health_state,
+            effect_state: character.effect_state,
+            virtue: character.virtue,
+            honor: character.honor,
+            stat_points: character.stat_points,
+            health_points: character.health_points as i64,
+            maximum_health_points: character.maximum_health_points as i64,
+            spell_points: character.spell_points as i64,
+            maximum_spell_points: character.maximum_spell_points as i64,
+            movement_speed: character.movement_speed,
+            job_id: character.job_id,
+            head: character.head,
+            body: character.body,
+            weapon: character.weapon,
+            base_level: character.base_level,
+            sp_point: character.sp_point,
+            accessory: character.accessory,
+            shield: character.shield,
+            accessory2: character.accessory2,
+            accessory3: character.accessory3,
+            head_palette: character.head_palette,
+            body_palette: character.body_palette,
+            name: character.name,
+            strength: character.strength,
+            agility: character.agility,
+            vitality: character.vitality,
+            intelligence: character.intelligence,
+            dexterity: character.dexterity,
+            luck: character.luck,
+            character_number: character.character_number,
+            hair_color: character.hair_color,
+            b_is_changed_char: character.b_is_changed_char,
+            map_name: character.map_name,
+            deletion_reverse_date: character.deletion_reverse_date,
+            robe_palette: character.robe_palette,
+            character_slot_change_count: character.character_slot_change_count,
+            character_name_change_count: character.character_name_change_count,
+            sex: character.sex,
+        }
+    }
+}
+
+/// Character list sent to 2018-05-30 clients after character-server login.
+#[derive(Debug, Clone, Packet, ServerPacket, CharacterServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x006B)]
+#[variable_length]
+pub struct CharacterListPacket20180530 {
+    pub maximum_slot_count: u8,
+    pub available_slot_count: u8,
+    pub vip_slot_count: u8,
+    #[new_default]
+    pub unknown: [u8; 20],
+    #[repeating_remaining]
+    pub character_information: Vec<CharacterInformation20180530>,
+}
+
+/// Character creation response used by the 2018-05-30 client protocol.
+#[derive(Debug, Clone, Packet, ServerPacket, CharacterServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0B6F)]
+pub struct CreateCharacterSuccessPacket20180530 {
+    pub character_information: CharacterInformation20180530,
+}
+
 #[cfg(feature = "interface")]
 impl rust_state::VecItem for CharacterInformation {
     // TODO: Use CharacterId
@@ -647,6 +943,82 @@ impl rust_state::VecItem for CharacterInformation {
 
     fn get_id(&self) -> Self::Id {
         self.character_id.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn legacy_record(id: u32, name: &str) -> Vec<u8> {
+        let mut record = vec![0; CharacterInformation::LEGACY_SIZE];
+        record[0..4].copy_from_slice(&id.to_le_bytes());
+        record[50..54].copy_from_slice(&123i32.to_le_bytes());
+        record[54..58].copy_from_slice(&456i32.to_le_bytes());
+        record[58..60].copy_from_slice(&78i16.to_le_bytes());
+        record[60..62].copy_from_slice(&90i16.to_le_bytes());
+        let name_bytes = name.as_bytes();
+        record[88..88 + name_bytes.len()].copy_from_slice(name_bytes);
+        record[122..130].copy_from_slice(b"prontera");
+        record
+    }
+
+    fn modern_record(id: u32, name: &str) -> Vec<u8> {
+        let mut record = vec![0; CharacterInformation::MODERN_SIZE];
+        record[0..4].copy_from_slice(&id.to_le_bytes());
+        record[50..58].copy_from_slice(&123i64.to_le_bytes());
+        record[58..66].copy_from_slice(&456i64.to_le_bytes());
+        record[66..74].copy_from_slice(&78i64.to_le_bytes());
+        record[74..82].copy_from_slice(&90i64.to_le_bytes());
+        let name_bytes = name.as_bytes();
+        record[108..108 + name_bytes.len()].copy_from_slice(name_bytes);
+        record[142..150].copy_from_slice(b"prontera");
+        record
+    }
+
+    fn payload(records: &[Vec<u8>]) -> Vec<u8> {
+        let length = 4 + records.iter().map(Vec::len).sum::<usize>();
+        let mut payload = (length as u16).to_le_bytes().to_vec();
+        for record in records {
+            payload.extend_from_slice(record);
+        }
+        payload
+    }
+
+    #[test]
+    fn parses_modern_character_list() {
+        let payload = payload(&[modern_record(1, "Alice"), modern_record(2, "Bob"), modern_record(3, "Carol")]);
+        let mut byte_reader = ByteReader::without_metadata(&payload);
+        let packet = RequestCharacterListSuccessPacket::payload_from_bytes(&mut byte_reader).unwrap();
+
+        assert_eq!(packet.character_information.len(), 3);
+        assert_eq!(packet.character_information[0].character_id.0, 1);
+        assert_eq!(packet.character_information[0].name, "Alice");
+        assert_eq!(packet.character_information[0].health_points, 123);
+        assert_eq!(packet.character_information[2].name, "Carol");
+    }
+
+    #[test]
+    fn parses_legacy_character_list() {
+        let payload = payload(&[legacy_record(1, "Alice"), legacy_record(2, "Bob"), legacy_record(3, "Carol")]);
+        let mut byte_reader = ByteReader::without_metadata(&payload);
+        let packet = RequestCharacterListSuccessPacket::payload_from_bytes(&mut byte_reader).unwrap();
+
+        assert_eq!(packet.character_information.len(), 3);
+        assert_eq!(packet.character_information[0].character_id.0, 1);
+        assert_eq!(packet.character_information[0].name, "Alice");
+        assert_eq!(packet.character_information[0].health_points, 123);
+        assert_eq!(packet.character_information[2].name, "Carol");
+    }
+
+    #[test]
+    fn parses_legacy_character_list_packet() {
+        let payload = payload(&[legacy_record(1, "Alice"), legacy_record(2, "Bob"), legacy_record(3, "Carol")]);
+        let mut byte_reader = ByteReader::without_metadata(&payload);
+        let packet = LegacyRequestCharacterListSuccessPacket::payload_from_bytes(&mut byte_reader).unwrap();
+
+        assert_eq!(packet.character_information.len(), 3);
+        assert_eq!(packet.character_information[1].name, "Bob");
     }
 }
 
@@ -674,7 +1046,18 @@ pub struct RequestCharacterListPacket {}
 #[header(0x0B72)]
 #[variable_length]
 pub struct RequestCharacterListSuccessPacket {
-    #[repeating_remaining]
+    #[length_remaining]
+    pub character_information: Vec<CharacterInformation>,
+}
+
+/// Legacy variant of [RequestCharacterListSuccessPacket], sent by servers
+/// with an older `PACKETVER`.
+#[derive(Debug, Clone, Packet, ServerPacket, CharacterServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x099D)]
+#[variable_length]
+pub struct LegacyRequestCharacterListSuccessPacket {
+    #[length_remaining]
     pub character_information: Vec<CharacterInformation>,
 }
 
@@ -819,6 +1202,13 @@ pub struct RequestDetailsPacket {
     pub entity_id: EntityId,
 }
 
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0898)]
+pub struct RequestDetailsPacket20180530 {
+    pub entity_id: EntityId,
+}
+
 /// Sent by the map server to the client as a response to
 /// [RequestDetailsPacket]. Provides additional information about the player.
 #[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
@@ -909,6 +1299,17 @@ pub struct SpriteChangePacket {
     pub sprite_type: SpriteChangeType,
     pub value: u32,
     pub value2: u32,
+}
+
+/// Sprite change packet used by rAthena before the second value was added.
+/// Its total wire size is 11 bytes, including the packet header.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x01D7)]
+pub struct SpriteChangePacket20180530 {
+    pub account_id: AccountId,
+    pub sprite_type: SpriteChangeType,
+    pub value: u32,
 }
 
 #[derive(Debug, Clone, ByteConvertable)]
@@ -1592,8 +1993,23 @@ pub struct RequestActionPacket {
 
 #[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x088E)]
+pub struct RequestActionPacket20180530 {
+    pub npc_id: EntityId,
+    pub action: Action,
+}
+
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[header(0x0362)]
 pub struct ItemPickupRequestPacket {
+    pub entity_id: EntityId,
+}
+
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0933)]
+pub struct ItemPickupRequestPacket20180530 {
     pub entity_id: EntityId,
 }
 
@@ -1694,6 +2110,14 @@ pub struct RequestServerTickPacket {
     pub client_tick: ClientTick,
 }
 
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0363)]
+#[ping]
+pub struct RequestServerTickPacket20180530 {
+    pub client_tick: ClientTick,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, ByteConvertable)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[numeric_type(u16)]
@@ -1778,7 +2202,52 @@ pub struct MovingEntityAppearPacket {
     pub health_points: i32,
     pub is_boss: u8,
     pub body: u16,
-    #[length(24)]
+    #[length_remaining]
+    pub name: String,
+}
+
+/// Moving entity appearance layout used by clients before the 2018-11-21
+/// switch to 32-bit weapon and shield identifiers.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x09FD)]
+#[variable_length]
+pub struct MovingEntityAppearPacket20180530 {
+    pub object_type: u8,
+    pub entity_id: EntityId,
+    pub group_id: u32,
+    pub movement_speed: u16,
+    pub body_state: u16,
+    pub health_state: u16,
+    pub effect_state: u32,
+    pub job_id: JobId,
+    pub head: u16,
+    pub weapon: u16,
+    pub shield: u16,
+    pub accessory: u16,
+    pub move_start_time: u32,
+    pub accessory2: u16,
+    pub accessory3: u16,
+    pub head_palette: u16,
+    pub body_palette: u16,
+    pub head_direction: u16,
+    pub robe: u16,
+    pub guild_id: u32,
+    pub emblem_version: u16,
+    pub honor: u16,
+    pub virtue: u32,
+    pub is_pk_mode_on: u8,
+    pub sex: Sex,
+    pub position: WorldPosition2,
+    pub x_size: u8,
+    pub y_size: u8,
+    pub c_level: u16,
+    pub font: u16,
+    pub maximum_health_points: i32,
+    pub health_points: i32,
+    pub is_boss: u8,
+    pub body: u16,
+    #[length_remaining]
     pub name: String,
 }
 
@@ -1830,7 +2299,50 @@ pub struct EntityAppearPacket {
     pub health_points: i32,
     pub is_boss: u8,
     pub body: u16,
-    #[length(24)]
+    #[length_remaining]
+    pub name: String,
+}
+
+/// Stationary entity appearance layout used by the 2018-05-30 client.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x09FE)]
+#[variable_length]
+pub struct EntityAppearPacket20180530 {
+    pub object_type: u8,
+    pub entity_id: EntityId,
+    pub group_id: u32,
+    pub movement_speed: u16,
+    pub body_state: u16,
+    pub health_state: u16,
+    pub effect_state: u32,
+    pub job_id: JobId,
+    pub head: u16,
+    pub weapon: u16,
+    pub shield: u16,
+    pub accessory: u16,
+    pub accessory2: u16,
+    pub accessory3: u16,
+    pub head_palette: u16,
+    pub body_palette: u16,
+    pub head_direction: u16,
+    pub robe: u16,
+    pub guild_id: u32,
+    pub emblem_version: u16,
+    pub honor: u16,
+    pub virtue: u32,
+    pub is_pk_mode_on: u8,
+    pub sex: Sex,
+    pub position: WorldPosition,
+    pub x_size: u8,
+    pub y_size: u8,
+    pub c_level: u16,
+    pub font: u16,
+    pub maximum_health_points: i32,
+    pub health_points: i32,
+    pub is_boss: u8,
+    pub body: u16,
+    #[length_remaining]
     pub name: String,
 }
 
@@ -1873,7 +2385,51 @@ pub struct EntityAppear2Packet {
     pub health_points: i32,
     pub is_boss: u8,
     pub body: u16,
-    #[length(24)]
+    #[length_remaining]
+    pub name: String,
+}
+
+/// Existing entity appearance layout used by the 2018-05-30 client.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x09FF)]
+#[variable_length]
+pub struct EntityAppear2Packet20180530 {
+    pub object_type: u8,
+    pub entity_id: EntityId,
+    pub group_id: u32,
+    pub movement_speed: u16,
+    pub body_state: u16,
+    pub health_state: u16,
+    pub effect_state: u32,
+    pub job_id: JobId,
+    pub head: u16,
+    pub weapon: u16,
+    pub shield: u16,
+    pub accessory: u16,
+    pub accessory2: u16,
+    pub accessory3: u16,
+    pub head_palette: u16,
+    pub body_palette: u16,
+    pub head_direction: u16,
+    pub robe: u16,
+    pub guild_id: u32,
+    pub emblem_version: u16,
+    pub honor: u16,
+    pub virtue: u32,
+    pub is_pk_mode_on: u8,
+    pub sex: Sex,
+    pub position: WorldPosition,
+    pub x_size: u8,
+    pub y_size: u8,
+    pub state: u8,
+    pub c_level: u16,
+    pub font: u16,
+    pub maximum_health_points: i32,
+    pub health_points: i32,
+    pub is_boss: u8,
+    pub body: u16,
+    #[length_remaining]
     pub name: String,
 }
 
@@ -1947,6 +2503,15 @@ impl HotkeyData {
 pub struct UpdateHotkeysPacket {
     pub rotate: u8,
     pub tab: HotbarTab,
+    pub hotkeys: [HotkeyData; 38],
+}
+
+/// Hotkey data sent to clients using the 2018-05-30 packet version.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0A00)]
+pub struct UpdateHotkeysPacket20180530 {
+    pub rotate: u8,
     pub hotkeys: [HotkeyData; 38],
 }
 
@@ -3846,6 +4411,15 @@ pub struct DisconnectResponsePacket {
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[header(0x0438)]
 pub struct UseSkillAtIdPacket {
+    pub skill_level: SkillLevel,
+    pub skill_id: SkillId,
+    pub target_id: EntityId,
+}
+
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x089B)]
+pub struct UseSkillAtIdPacket20180530 {
     pub skill_level: SkillLevel,
     pub skill_id: SkillId,
     pub target_id: EntityId,

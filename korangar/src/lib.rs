@@ -61,16 +61,16 @@ use korangar_debug::profiling::Profiler;
 use korangar_interface::Interface;
 use korangar_interface::layout::MouseButton;
 use korangar_networking::{
-    DisconnectReason, HotkeyState, LoginServerLoginData, MessageColor, NetworkEvent, NetworkEventBuffer, NetworkingSystem, SellItem,
-    SupportedPacketVersion,
+    DisconnectReason, HotkeyState, LoginServerLoginData, MessageChannel, MessageColor, NetworkEvent, NetworkEventBuffer, NetworkingSystem,
+    SellItem, SupportedPacketVersion,
 };
 #[cfg(feature = "debug")]
 use networking::{PacketHistory, PacketHistoryCallback};
 #[cfg(not(feature = "debug"))]
 use ragnarok_packets::handler::NoPacketCallback;
 use ragnarok_packets::{
-    AttackRange, BuyShopItemsResult, CharacterServerInformation, ClientTick, Direction, DisappearanceReason, HotbarSlot, SellItemsResult,
-    SkillId, SkillLevel, SkillType, TilePosition, UnitId, WorldPosition,
+    AccountId, AttackRange, BuyShopItemsResult, CharacterInformation, CharacterServerInformation, ClientTick, Direction,
+    DisappearanceReason, HotbarSlot, SellItemsResult, SkillId, SkillLevel, SkillType, TilePosition, UnitId, WorldPosition,
 };
 use renderer::InterfaceRenderer;
 use rust_state::{ManuallyAssertExt, State};
@@ -111,8 +111,10 @@ use crate::loaders::*;
 use crate::renderer::{AlignHorizontal, DebugMarkerRenderer};
 use crate::renderer::{EffectRenderer, GameInterfaceRenderer};
 use crate::settings::{
-    GameSettingsPathExt, GraphicsSettings, IN_GAME_THEMES_PATH, LightingMode, MENU_THEMES_PATH, ServiceSettingsPathExt, WORLD_THEMES_PATH,
+    ChatTabSettings, GameSettingsPathExt, GraphicsSettings, IN_GAME_THEMES_PATH, LightingMode, MAX_CHAT_TABS, MENU_THEMES_PATH,
+    ServiceSettingsPathExt, WORLD_THEMES_PATH,
 };
+use crate::state::character_slots::CharacterSlots;
 use crate::state::skills::{LearnedSkill, SkillTreeLayoutPathExt, bring_skill_to_level};
 use crate::state::theme::{InterfaceTheme, InterfaceThemeType, WorldTheme};
 use crate::state::{BufferedAction, SelectedServicePath};
@@ -282,7 +284,132 @@ pub struct Client {
     client_state: State<ClientState>,
 }
 
+/// Selects the DX12 shader compiler.
+///
+/// The Windows package ships `dxcompiler.dll` and `dxil.dll` next to
+/// `korangar.exe`, so prefer that copy. If it is missing, fall back to the
+/// normal dynamic library search path.
+fn default_dx12_compiler() -> Dx12Compiler {
+    #[cfg(target_os = "windows")]
+    {
+        let dxc_path = std::env::current_exe()
+            .ok()
+            .and_then(|executable| executable.parent().map(|directory| directory.join("dxcompiler.dll")))
+            .filter(|path| path.is_file())
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| String::from("dxcompiler.dll"));
+
+        Dx12Compiler::DynamicDxc { dxc_path }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Dx12Compiler::Auto
+    }
+}
+
 impl Client {
+    fn add_chat_message(state: &mut State<ClientState>, message: ChatMessage) {
+        const MAX_CHAT_MESSAGES: usize = 2000;
+
+        let channel = message.channel;
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+
+        let messages = state.follow_mut(client_state().chat_messages());
+        if messages.len() >= MAX_CHAT_MESSAGES {
+            messages.remove(0);
+        }
+        messages.push(message);
+
+        for (index, tab) in state
+            .follow_mut(client_state().interface_settings().chat_tabs())
+            .iter_mut()
+            .enumerate()
+        {
+            if index != active_tab && tab.accepts(channel) {
+                tab.unread_count = tab.unread_count.saturating_add(1);
+            }
+        }
+    }
+
+    fn select_chat_tab(state: &mut State<ClientState>, index: usize) {
+        let tab_count = state.follow(client_state().interface_settings().chat_tabs()).len();
+        if index >= tab_count {
+            return;
+        }
+
+        *state.follow_mut(client_state().chat_window().active_tab()) = index;
+        state.follow_mut(client_state().interface_settings().chat_tabs())[index].unread_count = 0;
+    }
+
+    fn create_chat_tab(state: &mut State<ClientState>) {
+        let index = {
+            let tabs = state.follow_mut(client_state().interface_settings().chat_tabs());
+            if tabs.len() >= MAX_CHAT_TABS {
+                return;
+            }
+
+            let mut number = 2;
+            let title = loop {
+                let candidate = format!("Tab {number}");
+                if !tabs.iter().any(|tab| tab.title == candidate) {
+                    break candidate;
+                }
+                number += 1;
+            };
+            let index = tabs.len();
+            tabs.push(ChatTabSettings::new(title));
+            index
+        };
+        *state.follow_mut(client_state().chat_window().active_tab()) = index;
+        state.follow(client_state().interface_settings()).save();
+    }
+
+    fn close_chat_tab(state: &mut State<ClientState>, index: usize) {
+        {
+            let tabs = state.follow_mut(client_state().interface_settings().chat_tabs());
+            if index == 0 || index >= tabs.len() {
+                return;
+            }
+
+            tabs.remove(index);
+        }
+
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+        let next_active_tab = if active_tab >= index {
+            active_tab.saturating_sub(1)
+        } else {
+            active_tab
+        };
+        *state.follow_mut(client_state().chat_window().active_tab()) = next_active_tab;
+        state.follow_mut(client_state().interface_settings().chat_tabs())[next_active_tab].unread_count = 0;
+        state.follow(client_state().interface_settings()).save();
+    }
+
+    fn toggle_chat_channel(state: &mut State<ClientState>, channel: MessageChannel) {
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+        let tabs = state.follow_mut(client_state().interface_settings().chat_tabs());
+        if let Some(tab) = tabs.get_mut(active_tab) {
+            tab.toggle_channel(channel);
+        }
+        state.follow(client_state().interface_settings()).save();
+    }
+
+    fn cycle_chat_tab(state: &mut State<ClientState>, backwards: bool) {
+        let tab_count = state.follow(client_state().interface_settings().chat_tabs()).len();
+        if tab_count == 0 {
+            return;
+        }
+
+        let active_tab = *state.follow(client_state().chat_window().active_tab());
+        let next_tab = if backwards {
+            active_tab.wrapping_add(tab_count).wrapping_sub(1) % tab_count
+        } else {
+            active_tab.wrapping_add(1) % tab_count
+        };
+        Self::select_chat_tab(state, next_tab);
+    }
+
     pub fn init(sync_cache: bool) -> Option<Self> {
         // We start a frame so that functions trying to start a measurement don't panic.
         #[cfg(feature = "debug")]
@@ -306,17 +433,59 @@ impl Client {
         // correct it.
         // NOTE: This check might be temporary or feature gated in the future.
         time_phase!("adjust working directory", {
-            if !std::fs::metadata("archive").is_ok_and(|metadata| metadata.is_dir()) {
-                #[cfg(feature = "debug")]
-                print_debug!(
-                    "[{}] failed to find archive directory, attempting to change working directory {}",
-                    "warning".yellow(),
-                    "korangar".magenta()
-                );
+            let contains_archive =
+                |directory: &std::path::Path| std::fs::metadata(directory.join("archive")).is_ok_and(|metadata| metadata.is_dir());
 
-                if let Err(_error) = std::env::set_current_dir("korangar") {
-                    #[cfg(feature = "debug")]
-                    print_debug!("[{}] failed to change working directory: {:?}", "error".red(), _error);
+            if !contains_archive(std::path::Path::new(".")) {
+                // A bundled application (for example a macOS `.app` started from Finder) does
+                // not run with the directory that contains the game data as its working
+                // directory. Look next to the executable and next to the application bundle
+                // before falling back to the repository layout.
+                let executable_directory = std::env::current_exe()
+                    .ok()
+                    .and_then(|executable| executable.parent().map(std::path::Path::to_path_buf));
+
+                let data_directory = executable_directory
+                    .as_ref()
+                    .into_iter()
+                    .flat_map(|directory| {
+                        [
+                            // Windows: the data lives next to the executable.
+                            directory.clone(),
+                            // macOS: `Korangar.app/Contents/MacOS` -> the directory that contains `Korangar.app`.
+                            directory.join("..").join("..").join(".."),
+                            // macOS: resources stored inside the application bundle.
+                            directory.join("..").join("Resources"),
+                        ]
+                    })
+                    .find(|directory| contains_archive(directory));
+
+                match data_directory {
+                    Some(directory) => {
+                        #[cfg(feature = "debug")]
+                        print_debug!(
+                            "[{}] changing working directory to {}",
+                            "info".green(),
+                            directory.display().to_string().magenta()
+                        );
+
+                        if let Err(_error) = std::env::set_current_dir(&directory) {
+                            eprintln!("failed to change working directory to {}: {_error}", directory.display());
+                        }
+                    }
+                    None => {
+                        #[cfg(feature = "debug")]
+                        print_debug!(
+                            "[{}] failed to find archive directory, attempting to change working directory {}",
+                            "warning".yellow(),
+                            "korangar".magenta()
+                        );
+
+                        if let Err(_error) = std::env::set_current_dir("korangar") {
+                            #[cfg(feature = "debug")]
+                            print_debug!("[{}] failed to change working directory: {:?}", "error".red(), _error);
+                        }
+                    }
                 }
             }
         });
@@ -340,7 +509,7 @@ impl Client {
                         debug_fns: GlDebugFns::Auto,
                     },
                     dx12: Dx12BackendOptions {
-                        shader_compiler: Dx12Compiler::StaticDxc.with_env(),
+                        shader_compiler: default_dx12_compiler().with_env(),
                         presentation_system: Dx12SwapchainKind::DxgiFromHwnd,
                         latency_waitable_object: Dx12UseFrameLatencyWaitableObject::Wait,
                         force_shader_model: ForceShaderModelToken::default(),
@@ -908,6 +1077,22 @@ impl Client {
         }
     }
 
+    fn request_character_preview(
+        async_loader: &AsyncLoader,
+        library: &Library,
+        character_slots: &mut CharacterSlots,
+        account_id: AccountId,
+        character_information: &CharacterInformation,
+        client_tick: ClientTick,
+    ) {
+        let player = Player::new(library, account_id, character_information, client_tick);
+        let entity_part_files = player.get_entity_part_files(library);
+
+        if let Some(animation_data) = async_loader.request_character_preview_load(character_information.character_id, entity_part_files) {
+            character_slots.set_preview_animation(character_information.character_id, animation_data);
+        }
+    }
+
     #[inline(always)]
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     fn handle_network_events(&mut self, client_tick: ClientTick) {
@@ -1095,9 +1280,31 @@ impl Client {
                 NetworkEvent::CharacterList { characters } => {
                     self.audio_engine.play_sound_effect(self.main_menu_click_sound_effect);
 
-                    self.client_state
-                        .follow_mut(client_state().character_slots())
-                        .set_characters(characters);
+                    let selected_slot = {
+                        let character_slots = self.client_state.follow_mut(client_state().character_slots());
+                        character_slots.set_characters(characters.clone());
+
+                        character_slots
+                            .first_occupied_slot()
+                            .or_else(|| (character_slots.get_slot_count() > 0).then_some(0))
+                    };
+                    *self.client_state.follow_mut(client_state().selected_character_slot()) = selected_slot;
+
+                    let account_id = self.saved_login_data.as_ref().unwrap().account_id;
+                    let async_loader = &self.async_loader;
+                    let library = &self.library;
+                    let character_slots = self.client_state.follow_mut(client_state().character_slots());
+
+                    for character_information in &characters {
+                        Self::request_character_preview(
+                            async_loader,
+                            library,
+                            character_slots,
+                            account_id,
+                            character_information,
+                            client_tick,
+                        );
+                    }
 
                     if !self.interface.is_window_with_class_open(WindowClass::CharacterSelection) {
                         // TODO: this will do one unnecessary restore_focus. check
@@ -1112,6 +1319,8 @@ impl Client {
                         self.interface.open_window(CharacterSelectionWindow::new(
                             client_state().character_slots(),
                             client_state().switch_request(),
+                            client_state().selected_character_slot(),
+                            self.library.job_names(),
                         ));
                     }
                 }
@@ -1146,6 +1355,9 @@ impl Client {
                         .with_id(login_data.character_id)
                         .cloned()
                         .unwrap();
+                    self.client_state
+                        .follow_mut(client_state().character_slots())
+                        .clear_preview_animations();
 
                     let mut player = Entity::Player(Player::new(
                         &self.library,
@@ -1186,8 +1398,11 @@ impl Client {
                         // be open while the player is selected.
                         this_player().manually_asserted().job_level(),
                     ));
-                    self.interface
-                        .open_window(ChatWindow::new(client_state().chat_window(), client_state().chat_messages()));
+                    self.interface.open_window(ChatWindow::new(
+                        client_state().chat_window(),
+                        client_state().chat_messages(),
+                        client_state().interface_settings(),
+                    ));
                     self.interface.open_window(HotbarWindow::new(
                         client_state().hotbar().skills(),
                         client_state().skill_tree().skills(),
@@ -1204,9 +1419,19 @@ impl Client {
                     self.audio_engine.clear_ambient_sound();
                 }
                 NetworkEvent::CharacterCreated { character_information } => {
-                    self.client_state
-                        .follow_mut(client_state().character_slots())
-                        .add_character(character_information);
+                    let account_id = self.saved_login_data.as_ref().unwrap().account_id;
+                    let async_loader = &self.async_loader;
+                    let library = &self.library;
+                    let character_slots = self.client_state.follow_mut(client_state().character_slots());
+                    character_slots.add_character(character_information.clone());
+                    Self::request_character_preview(
+                        async_loader,
+                        library,
+                        character_slots,
+                        account_id,
+                        &character_information,
+                        client_tick,
+                    );
 
                     self.interface.close_window_with_class(WindowClass::CharacterCreation);
                 }
@@ -1425,10 +1650,8 @@ impl Client {
                 NetworkEvent::UpdateClientTick { client_tick, received_at } => {
                     self.game_timer.set_client_tick(client_tick, received_at);
                 }
-                NetworkEvent::ChatMessage { text, color } => {
-                    self.client_state
-                        .follow_mut(client_state().chat_messages())
-                        .push(ChatMessage::new(text, color));
+                NetworkEvent::ChatMessage { text, color, channel } => {
+                    Self::add_chat_message(&mut self.client_state, ChatMessage::new(text, color, channel));
                 }
                 NetworkEvent::UpdateEntityDetails { entity_id, name } => {
                     let entity = self
@@ -1624,16 +1847,31 @@ impl Client {
                 } => {
                     let name = self.library.get::<ItemName>(ItemNameKey { item_id, is_identified }).to_string();
                     let message = format!("You got {name} ({quantity}).");
-                    self.client_state
-                        .follow_mut(client_state().chat_messages())
-                        .push(ChatMessage::new(message, MessageColor::Information));
+                    Self::add_chat_message(
+                        &mut self.client_state,
+                        ChatMessage::new(message, MessageColor::Information, MessageChannel::ItemLog),
+                    );
                 }
                 NetworkEvent::InventoryItemRemoved { index, amount, .. } => {
                     self.client_state.follow_mut(client_state().inventory()).remove_item(index, amount);
                 }
                 NetworkEvent::SkillTree { skill_information } => {
-                    *self.client_state.follow_mut(client_state().skill_tree().skills()) =
-                        skill_information.into_iter().map(LearnedSkill::new).collect();
+                    *self.client_state.follow_mut(client_state().skill_tree().skills()) = skill_information
+                        .into_iter()
+                        .map(|skill_information| {
+                            let description = self
+                                .library
+                                .get::<SkillDescription>(SkillDescriptionKey {
+                                    skill_id: skill_information.skill_id,
+                                    skill_level: skill_information.skill_level,
+                                })
+                                .to_string();
+                            let skill_id = skill_information.skill_id;
+                            let acquisition = self.library.get::<SkillListInformation>(skill_id).acquisition;
+
+                            LearnedSkill::new(skill_information, description, acquisition)
+                        })
+                        .collect();
                 }
                 NetworkEvent::UpdateEquippedPosition { index, equipped_position } => {
                     self.client_state
@@ -1850,9 +2088,10 @@ impl Client {
                         self.interface.close_window_with_class(WindowClass::BuyCart);
                     }
                     BuyShopItemsResult::Error => {
-                        self.client_state
-                            .follow_mut(client_state().chat_messages())
-                            .push(ChatMessage::new("Failed to buy items".to_owned(), MessageColor::Error));
+                        Self::add_chat_message(
+                            &mut self.client_state,
+                            ChatMessage::new("Failed to buy items".to_owned(), MessageColor::Error, MessageChannel::System),
+                        );
                     }
                 },
                 NetworkEvent::SellItemList { items } => {
@@ -1871,15 +2110,14 @@ impl Client {
                                 .find(|inventory_item| inventory_item.index == item.inventory_index)
                                 .expect("item not in inventory");
 
-                            let name = inventory_item.metadata.name.clone();
-                            let texture = inventory_item.metadata.texture.clone();
                             let quantity = match &inventory_item.details {
                                 korangar_networking::InventoryItemDetails::Regular { amount, .. } => *amount,
                                 korangar_networking::InventoryItemDetails::Equippable { .. } => 1,
                             };
+                            let metadata = inventory_item.metadata.clone();
 
                             SellItem {
-                                metadata: (ResourceMetadata { name, texture }, quantity),
+                                metadata: (metadata, quantity),
                                 inventory_index: item.inventory_index,
                                 price: item.price,
                                 overcharge_price: item.overcharge_price,
@@ -1902,9 +2140,10 @@ impl Client {
                         self.interface.close_window_with_class(WindowClass::SellCart);
                     }
                     SellItemsResult::Error => {
-                        self.client_state
-                            .follow_mut(client_state().chat_messages())
-                            .push(ChatMessage::new("Failed to sell items".to_owned(), MessageColor::Error));
+                        Self::add_chat_message(
+                            &mut self.client_state,
+                            ChatMessage::new("Failed to sell items".to_owned(), MessageColor::Error, MessageChannel::System),
+                        );
                     }
                 },
                 NetworkEvent::AttackFailed {
@@ -1976,12 +2215,6 @@ impl Client {
 
         let interface_has_focus = self.interface.has_focus();
 
-        if self.interface.get_mouse_mode().is_rotating_camera() {
-            // TODO: Does this really need to be a InputEvent?
-            let rotation = input_report.mouse_delta.width;
-            self.input_event_buffer.push(InputEvent::RotateCamera { rotation });
-        }
-
         if !interface_has_focus {
             self.input_system.handle_keyboard_input(
                 &mut self.input_event_buffer,
@@ -1990,6 +2223,9 @@ impl Client {
                 #[cfg(feature = "debug")]
                 *self.client_state.follow(client_state().render_options().use_debug_camera()),
             );
+        }
+        if self.interface.is_window_with_class_open(WindowClass::Chat) {
+            self.input_system.handle_chat_tab_shortcut(&mut self.input_event_buffer);
         }
 
         for event in self.input_event_buffer.drain(..) {
@@ -2014,6 +2250,7 @@ impl Client {
 
                     let packet_version = match service.packet_version {
                         Some(packet_version) => match packet_version {
+                            PacketVersion::_20180530 => SupportedPacketVersion::_20180530,
                             PacketVersion::_20220406 => SupportedPacketVersion::_20220406,
                             PacketVersion::Unsupported(packet_version) => {
                                 self.interface.open_window(ErrorWindow::new(format!(
@@ -2055,12 +2292,18 @@ impl Client {
                     let _ = self.networking_system.log_out();
                 }
                 InputEvent::LogOutCharacter => {
+                    self.client_state
+                        .follow_mut(client_state().character_slots())
+                        .clear_preview_animations();
                     self.networking_system.disconnect_from_character_server();
                 }
                 InputEvent::Exit => SHUTDOWN_SIGNAL.store(true, Ordering::SeqCst),
                 InputEvent::ZoomCamera { zoom_factor } => self.player_camera.soft_zoom(zoom_factor),
                 InputEvent::RotateCamera { rotation } => self.player_camera.soft_rotate(rotation),
+                InputEvent::TiltCamera { tilt, extended } => self.player_camera.soft_tilt(tilt, extended),
                 InputEvent::ResetCameraRotation => self.player_camera.reset_rotation(),
+                InputEvent::ResetCameraPitchAndZoom => self.player_camera.reset_pitch_and_zoom(),
+                InputEvent::ToggleCameraZoomMode => self.player_camera.toggle_extended_zoom(),
                 InputEvent::ToggleMenuWindow => {
                     if self.client_state.try_follow(this_entity()).is_some() {
                         match self.interface.is_window_with_class_open(WindowClass::Menu) {
@@ -2144,8 +2387,27 @@ impl Client {
                 }
                 InputEvent::CloseTopWindow => self.interface.close_top_window(&self.client_state),
                 InputEvent::ToggleShowInterface => self.show_interface = !self.show_interface,
+                InputEvent::SelectChatTab { index } => Self::select_chat_tab(&mut self.client_state, index),
+                InputEvent::CreateChatTab => Self::create_chat_tab(&mut self.client_state),
+                InputEvent::CloseChatTab { index } => Self::close_chat_tab(&mut self.client_state, index),
+                InputEvent::ToggleChatChannel { channel } => Self::toggle_chat_channel(&mut self.client_state, channel),
+                InputEvent::CycleChatTab { backwards } => Self::cycle_chat_tab(&mut self.client_state, backwards),
                 InputEvent::SelectCharacter { slot } => {
-                    let _ = self.networking_system.select_character(slot);
+                    let slot_count = self.client_state.follow(client_state().character_slots()).get_slot_count();
+
+                    if slot < slot_count {
+                        *self.client_state.follow_mut(client_state().selected_character_slot()) = Some(slot);
+                    }
+                }
+                InputEvent::EnterCharacter { slot } => {
+                    if self
+                        .client_state
+                        .follow(client_state().character_slots())
+                        .get_character(slot)
+                        .is_some()
+                    {
+                        let _ = self.networking_system.select_character(slot);
+                    }
                 }
                 InputEvent::OpenCharacterCreationWindow { slot } => {
                     // Clear the name before opening the window.
@@ -2284,6 +2546,16 @@ impl Client {
                     if option == -1 {
                         self.interface.close_window_with_class(WindowClass::Dialog);
                     }
+                }
+                InputEvent::ShowDescription {
+                    name,
+                    summary,
+                    description,
+                } => {
+                    // Replace the description window if one is already open, so
+                    // that it shows what was clicked last.
+                    self.interface.close_window_with_class(WindowClass::Description);
+                    self.interface.open_window(DescriptionWindow::new(name, summary, description));
                 }
                 InputEvent::MoveItem { source, destination, item } => match (source, destination) {
                     (ItemSource::Inventory, ItemSource::Equipment { position }) => {
@@ -2706,6 +2978,13 @@ impl Client {
                         item.set_animation_data(animation_data);
                     }
                 }
+                (LoaderId::CharacterPreview(character_id), LoadableResource::AnimationData(animation_data)) => {
+                    if self.interface.is_window_with_class_open(WindowClass::CharacterSelection) {
+                        self.client_state
+                            .follow_mut(client_state().character_slots())
+                            .set_preview_animation(character_id, animation_data);
+                    }
+                }
                 (LoaderId::ItemSprite(item_id), LoadableResource::ItemSprite { texture }) => {
                     self.client_state
                         .follow_mut(client_state().shop_items())
@@ -2729,6 +3008,8 @@ impl Client {
                             self.interface.open_window(CharacterSelectionWindow::new(
                                 client_state().character_slots(),
                                 client_state().switch_request(),
+                                client_state().selected_character_slot(),
+                                self.library.job_names(),
                             ));
 
                             self.start_camera.set_focus_point(START_CAMERA_FOCUS_POINT);
@@ -3190,6 +3471,23 @@ impl Client {
 
             let is_interface_hovered = interface_frame.is_interface_hovered();
 
+            if currently_playing && !is_interface_hovered && !is_grabbing && is_rotating_camera && input_report.camera_drag_button_down {
+                if input_report.shift_down && input_report.mouse_delta.height != 0.0 {
+                    self.input_event_buffer.push(InputEvent::TiltCamera {
+                        tilt: input_report.mouse_delta.height,
+                        extended: input_report.control_down,
+                    });
+                } else if input_report.control_down && input_report.mouse_delta.height != 0.0 {
+                    self.input_event_buffer.push(InputEvent::ZoomCamera {
+                        zoom_factor: input_report.mouse_delta.height,
+                    });
+                } else if !input_report.shift_down && !input_report.control_down && input_report.mouse_delta.width != 0.0 {
+                    self.input_event_buffer.push(InputEvent::RotateCamera {
+                        rotation: input_report.mouse_delta.width,
+                    });
+                }
+            }
+
             let cursor_state = match input_report.mouse_target {
                 _ if is_rotating_camera => MouseCursorState::RotateCamera,
                 _ if is_grabbing => MouseCursorState::GrabResource,
@@ -3253,12 +3551,16 @@ impl Client {
                                 self.input_event_buffer.push(InputEvent::OpenMarkerDetails { marker_identifier })
                             }
                         }
-                    } else if mouse_button == MouseButton::Right && currently_playing {
+                    } else if mouse_button == MouseButton::Right && currently_playing && !is_grabbing {
                         #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
                         interface_frame.set_mouse_mode(MouseInputMode::RotateCamera);
-                    } else if mouse_button == MouseButton::DoubleRight && currently_playing {
-                        #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
-                        self.input_event_buffer.push(InputEvent::ResetCameraRotation);
+                    } else if mouse_button == MouseButton::DoubleRight && currently_playing && !is_grabbing {
+                        if input_report.shift_down {
+                            self.input_event_buffer.push(InputEvent::ResetCameraPitchAndZoom);
+                        } else {
+                            #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
+                            self.input_event_buffer.push(InputEvent::ResetCameraRotation);
+                        }
                     }
                 }
             } else if let Some(last_destination) = last_walking_destination
@@ -3280,9 +3582,15 @@ impl Client {
             if let Some(delta) = input_report.scroll {
                 if is_interface_hovered {
                     interface_frame.scroll(&self.client_state, delta);
-                } else {
-                    #[cfg_attr(feature = "debug", korangar_debug::debug_condition(!render_options.use_debug_camera))]
-                    self.input_event_buffer.push(InputEvent::ZoomCamera { zoom_factor: delta });
+                } else if currently_playing && !is_grabbing {
+                    if input_report.shift_down {
+                        self.input_event_buffer.push(InputEvent::TiltCamera {
+                            tilt: -delta,
+                            extended: input_report.control_down,
+                        });
+                    } else {
+                        self.input_event_buffer.push(InputEvent::ZoomCamera { zoom_factor: -delta });
+                    }
                 }
             }
 

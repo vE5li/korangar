@@ -3,7 +3,7 @@ use std::io::Cursor;
 
 use hashbrown::HashMap;
 use sevenz_rust2::{Archive, BlockDecoder, Password};
-use wgpu::{Device, ShaderModule, ShaderModuleDescriptor, ShaderSource};
+use wgpu::{Device, ShaderModule, ShaderModuleDescriptor, ShaderRuntimeChecks, ShaderSource};
 
 static ARCHIVE_DATA: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shaders_compiled/shaders.7z"));
 
@@ -57,7 +57,7 @@ impl ShaderCompiler {
         }
     }
 
-    pub fn create_shader_module(&self, folder: &str, name: &str) -> ShaderModule {
+    fn load_shader_data(&self, folder: &str, name: &str) -> Vec<u32> {
         let path = format!("{folder}/{name}.spv");
 
         let file_entry = *self
@@ -86,9 +86,41 @@ impl ShaderCompiler {
 
         assert!(found, "failed to read shader data for {folder}/{name}");
 
+        aligned_data
+    }
+
+    pub fn create_shader_module(&self, folder: &str, name: &str) -> ShaderModule {
+        let aligned_data = self.load_shader_data(folder, name);
+
         self.device.create_shader_module(ShaderModuleDescriptor {
             label: Some(&format!("{folder}/{name}")),
             source: ShaderSource::SpirV(Cow::Owned(aligned_data)),
         })
+    }
+
+    /// Creates a shader module without wgpu's injected runtime bounds checks.
+    ///
+    /// This is a workaround for a Naga bug that produces invalid Metal code for
+    /// texture loads inside loops: <https://github.com/gfx-rs/wgpu/issues/9510>. Only use this for shaders that
+    /// are guaranteed to stay within the bounds of their resources. The
+    /// workaround can be removed once Korangar targets a wgpu/naga version
+    /// that contains the fix.
+    pub fn create_shader_module_unchecked(&self, folder: &str, name: &str) -> ShaderModule {
+        let aligned_data = self.load_shader_data(folder, name);
+
+        let mut runtime_checks = ShaderRuntimeChecks::checked();
+        runtime_checks.bounds_checks = false;
+
+        // SAFETY: The caller guarantees that the shader does not access resources out
+        // of bounds.
+        unsafe {
+            self.device.create_shader_module_trusted(
+                ShaderModuleDescriptor {
+                    label: Some(&format!("{folder}/{name}")),
+                    source: ShaderSource::SpirV(Cow::Owned(aligned_data)),
+                },
+                runtime_checks,
+            )
+        }
     }
 }

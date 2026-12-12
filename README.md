@@ -25,7 +25,7 @@ If you're running into issues while setting up or running Korangar please check 
 
 ## 🤝 Contributing
 
-This is a very ambitious project and we are always looking for contributors. If you are interested, please read [this page](wiki/Contributing.md).
+This is a very ambitious project and we are always looking for contributors. If you are interested, please read [this page](wiki/Contributing.md). To learn how the client is structured and where a change goes, read the [Architecture page](wiki/Architecture.md).
 
 ## 🔥 Updates
 

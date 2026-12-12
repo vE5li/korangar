@@ -5,7 +5,7 @@ use ragnarok_packets::*;
 use crate::hotkey::HotkeyState;
 use crate::items::ShopItem;
 use crate::{
-    CharacterServerLoginData, EntityData, InventoryItem, LoginServerLoginData, MessageColor, NoMetadata,
+    CharacterServerLoginData, EntityData, InventoryItem, LoginServerLoginData, MessageChannel, MessageColor, NoMetadata,
     UnifiedCharacterSelectionFailedReason, UnifiedLoginFailedReason,
 };
 
@@ -134,6 +134,7 @@ pub enum NetworkEvent {
     ChatMessage {
         text: String,
         color: MessageColor,
+        channel: MessageChannel,
     },
     CharacterSlotSwitched,
     CharacterSlotSwitchFailed,

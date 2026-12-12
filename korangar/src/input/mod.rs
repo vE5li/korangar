@@ -33,6 +33,9 @@ pub struct InputReport {
     pub mouse_delta: ScreenSize,
     pub mouse_button_released: bool,
     pub left_mouse_button_down: bool,
+    pub camera_drag_button_down: bool,
+    pub control_down: bool,
+    pub shift_down: bool,
     pub scroll: Option<f32>,
     pub drag: Option<ScreenSize>,
     pub characters: Vec<char>,
@@ -122,6 +125,18 @@ impl InputSystem {
         self.keys[key_code as usize].set_down(pressed);
     }
 
+    fn alt_down(&self) -> bool {
+        self.get_key(KeyCode::AltLeft).down() || self.get_key(KeyCode::AltRight).down()
+    }
+
+    fn control_down(&self) -> bool {
+        self.get_key(KeyCode::ControlLeft).down() || self.get_key(KeyCode::ControlRight).down()
+    }
+
+    fn shift_down(&self) -> bool {
+        self.get_key(KeyCode::ShiftLeft).down() || self.get_key(KeyCode::ShiftRight).down()
+    }
+
     pub fn buffer_character(&mut self, character: char) {
         self.input_buffer.push(character);
     }
@@ -143,41 +158,50 @@ impl InputSystem {
         let last_pixel_value = self.picker_value.load(Ordering::Acquire);
         let mouse_target = PickerTarget::from(last_pixel_value);
 
-        let mut mouse_click = None;
+        // On macOS and iOS, Option + click provides a right-click alternative
+        // for devices that do not have a secondary mouse button.
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        let option_left_click = self.left_mouse_button.pressed() && self.alt_down();
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        let option_left_click = false;
 
-        if self.left_mouse_button.pressed() {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        let camera_drag_button_down = self.right_mouse_button.down() || (self.left_mouse_button.down() && self.alt_down());
+        #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+        let camera_drag_button_down = self.right_mouse_button.down();
+
+        let pressed_button = if option_left_click || self.right_mouse_button.pressed() {
+            Some(MouseButton::Right)
+        } else if self.left_mouse_button.pressed() {
+            Some(MouseButton::Left)
+        } else {
+            None
+        };
+
+        let mouse_click = if let Some(button) = pressed_button {
             if let Some(previous_mouse_button) = self.previous_mouse_button
-                && previous_mouse_button.button == MouseButton::Left
+                && previous_mouse_button.button == button
                 && client_tick.0.wrapping_sub(previous_mouse_button.tick.0) <= DOUBLE_CLICK_TIME_MS
             {
                 self.previous_mouse_button = None;
 
-                mouse_click = Some(korangar_interface::layout::MouseButton::DoubleLeft);
+                Some(match button {
+                    MouseButton::Left => korangar_interface::layout::MouseButton::DoubleLeft,
+                    MouseButton::Right => korangar_interface::layout::MouseButton::DoubleRight,
+                    _ => unreachable!(),
+                })
             } else {
-                self.previous_mouse_button = Some(PreviousMouseButton {
-                    button: MouseButton::Left,
-                    tick: client_tick,
-                });
+                self.previous_mouse_button = Some(PreviousMouseButton { button, tick: client_tick });
 
-                mouse_click = Some(korangar_interface::layout::MouseButton::Left);
+                Some(match button {
+                    MouseButton::Left => korangar_interface::layout::MouseButton::Left,
+                    MouseButton::Right => korangar_interface::layout::MouseButton::Right,
+                    _ => unreachable!(),
+                })
             }
-        } else if self.right_mouse_button.pressed() {
-            if let Some(previous_mouse_button) = self.previous_mouse_button
-                && previous_mouse_button.button == MouseButton::Right
-                && client_tick.0.wrapping_sub(previous_mouse_button.tick.0) <= DOUBLE_CLICK_TIME_MS
-            {
-                self.previous_mouse_button = None;
-
-                mouse_click = Some(korangar_interface::layout::MouseButton::DoubleRight);
-            } else {
-                self.previous_mouse_button = Some(PreviousMouseButton {
-                    button: MouseButton::Right,
-                    tick: client_tick,
-                });
-
-                mouse_click = Some(korangar_interface::layout::MouseButton::Right);
-            }
-        }
+        } else {
+            None
+        };
 
         InputReport {
             mouse_click,
@@ -185,6 +209,9 @@ impl InputSystem {
             mouse_delta: self.mouse_delta,
             mouse_button_released,
             left_mouse_button_down: self.left_mouse_button.down(),
+            camera_drag_button_down,
+            control_down: self.control_down(),
+            shift_down: self.shift_down(),
             scroll: (self.scroll_delta != 0.0).then_some(self.scroll_delta),
             drag: self.left_mouse_button.down().then_some(self.mouse_delta),
             characters: self.input_buffer.drain(..).collect(),
@@ -196,6 +223,14 @@ impl InputSystem {
         &self.keys[key_code as usize]
     }
 
+    pub fn handle_chat_tab_shortcut(&self, events: &mut Vec<InputEvent>) {
+        if self.control_down() && self.get_key(KeyCode::Tab).pressed() {
+            events.push(InputEvent::CycleChatTab {
+                backwards: self.shift_down(),
+            });
+        }
+    }
+
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     pub fn handle_keyboard_input(
         &mut self,
@@ -203,8 +238,8 @@ impl InputSystem {
         #[cfg(feature = "debug")] process_mouse: bool,
         #[cfg(feature = "debug")] use_debug_camera: bool,
     ) {
-        let alt_down = self.get_key(KeyCode::AltLeft).down();
-        let control_down = self.get_key(KeyCode::ControlLeft).down();
+        let alt_down = self.alt_down();
+        let control_down = self.control_down();
 
         if self.get_key(KeyCode::Escape).pressed() {
             events.push(InputEvent::ToggleMenuWindow);
@@ -236,6 +271,10 @@ impl InputSystem {
 
         if control_down && self.get_key(KeyCode::KeyI).pressed() {
             events.push(InputEvent::ToggleInterfaceSettingsWindow);
+        }
+
+        if alt_down && self.get_key(KeyCode::KeyI).pressed() {
+            events.push(InputEvent::ToggleCameraZoomMode);
         }
 
         if control_down && self.get_key(KeyCode::KeyG).pressed() {

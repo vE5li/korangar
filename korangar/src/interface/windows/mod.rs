@@ -9,6 +9,7 @@ mod character_selection;
 mod chat;
 #[cfg(feature = "debug")]
 mod commands;
+mod description;
 mod dialog;
 mod equipment;
 mod error;
@@ -50,9 +51,10 @@ pub use self::cache::WindowCache;
 pub use self::character_creation::CharacterCreationWindow;
 pub use self::character_overview::CharacterOverviewWindow;
 pub use self::character_selection::CharacterSelectionWindow;
-pub use self::chat::{ChatTextBox, ChatWindow, ChatWindowState};
+pub use self::chat::{ChatTextBox, ChatWindow, ChatWindowState, ChatWindowStatePathExt};
 #[cfg(feature = "debug")]
 pub use self::commands::CommandsWindow;
+pub use self::description::DescriptionWindow;
 pub use self::dialog::{DialogWindow, DialogWindowState};
 pub use self::equipment::EquipmentWindow;
 pub use self::error::ErrorWindow;
@@ -100,6 +102,7 @@ pub enum WindowClass {
     GraphicsSettings,
     Hotbar,
     Inventory,
+    Description,
     Equipment,
     SkillTree,
     Stats,

@@ -14,6 +14,7 @@ static NOT_FOUND_ENTRY: LazyLock<SkillListInformation> = LazyLock::new(|| SkillL
     name: "notfound".to_owned(),
     maximum_level: SkillLevel(100),
     can_select_level: false,
+    sp_amount: Vec::new(),
     // To make it unskillable.
     acquisition: SkillAcquisition::Quest,
 });
@@ -23,6 +24,8 @@ pub struct SkillListInformation {
     pub name: String,
     pub maximum_level: SkillLevel,
     pub can_select_level: bool,
+    /// Spell point cost of each level, starting with the first level.
+    pub sp_amount: Vec<u16>,
     pub acquisition: SkillAcquisition,
 }
 
@@ -49,6 +52,11 @@ impl Table for SkillListInformation {
             let name = table.get("SkillName").map(fix_encoding)?;
             let maximum_level = table.get("MaxLv")?;
             let can_select_level = table.get("bSeperateLv")?;
+            let sp_amount = table
+                .get::<mlua::Table>("SpAmount")
+                .ok()
+                .map(|table| table.sequence_values::<u16>().flatten().collect())
+                .unwrap_or_default();
             let acquisition = match table.get::<String>("Type").ok().as_deref() {
                 Some("Quest") => SkillAcquisition::Quest,
                 Some("Soul") => SkillAcquisition::SoulLink,
@@ -61,6 +69,7 @@ impl Table for SkillListInformation {
                 name,
                 maximum_level: SkillLevel(maximum_level),
                 can_select_level,
+                sp_amount,
                 acquisition,
             });
         }

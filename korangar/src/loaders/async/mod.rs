@@ -7,24 +7,27 @@ use korangar_debug::logging::print_debug;
 #[cfg(feature = "debug")]
 use korangar_debug::profiling::Profiler;
 use korangar_networking::{InventoryItem, NoMetadata, ShopItem};
-use ragnarok_packets::{ClientTick, EntityId, ItemId, JobId, SkillId, TilePosition};
+use ragnarok_packets::{CharacterId, ClientTick, EntityId, ItemId, JobId, SkillId, SkillLevel, TilePosition};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::graphics::Texture;
 use crate::init_tls_rand;
+use crate::interface::components::{item_tooltip_text, skill_tooltip_text};
 use crate::loaders::error::LoadError;
 use crate::loaders::{ActionLoader, AnimationLoader, ImageType, MapLoader, ModelLoader, Sprite, SpriteLoader, TextureLoader, VideoLoader};
 use crate::state::skills::{LearnableSkill, SkillTabLayout, SkillTreeLayout};
 #[cfg(feature = "debug")]
 use crate::threads;
 use crate::world::{
-    Actions, AnimationData, EntityType, ItemName, ItemNameKey, ItemResource, ItemResourceKey, Library, Map, ResourceMetadata,
-    SkillListInformation, SkillListKey, SkillListRequirements, SpriteAnimationState,
+    Actions, AnimationData, EntityType, ItemDescription, ItemDescriptionKey, ItemName, ItemNameKey, ItemResource, ItemResourceKey, Library,
+    Map, ResourceMetadata, SkillDescription, SkillDescriptionKey, SkillListInformation, SkillListKey, SkillListRequirements,
+    SpriteAnimationState,
 };
 
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
 pub enum LoaderId {
     AnimationData(EntityId),
+    CharacterPreview(CharacterId),
     ItemSprite(ItemId),
     Map(String),
     SkillSprite(SkillId),
@@ -128,6 +131,31 @@ impl AsyncLoader {
     }
 
     #[must_use]
+    pub fn request_character_preview_load(&self, character_id: CharacterId, entity_part_files: Vec<String>) -> Option<Arc<AnimationData>> {
+        match self.animation_loader.get(&entity_part_files) {
+            Some(animation_data) => Some(animation_data),
+            None => {
+                let sprite_loader = self.sprite_loader.clone();
+                let action_loader = self.action_loader.clone();
+                let animation_loader = self.animation_loader.clone();
+
+                self.request_load(LoaderId::CharacterPreview(character_id), move || {
+                    #[cfg(feature = "debug")]
+                    let _load_measurement = Profiler::start_measurement("character preview load");
+
+                    let animation_data = match animation_loader.get(&entity_part_files) {
+                        Some(animation_data) => animation_data,
+                        None => animation_loader.load(&sprite_loader, &action_loader, EntityType::Player, &entity_part_files)?,
+                    };
+                    Ok(LoadableResource::AnimationData(animation_data))
+                });
+
+                None
+            }
+        }
+    }
+
+    #[must_use]
     pub fn request_skill_sprite_load(&self, skill_id: SkillId, path: &str) -> Option<Arc<Sprite>> {
         let sprite_path = format!("{path}.spr");
 
@@ -217,8 +245,21 @@ impl AsyncLoader {
                 is_identified,
             })
             .to_string();
+        let description = self
+            .library
+            .get::<ItemDescription>(ItemDescriptionKey {
+                item_id: item.item_id,
+                is_identified,
+            })
+            .to_string();
+        let tooltip_text = item_tooltip_text(&name, &description);
 
-        let metadata = ResourceMetadata { texture, name };
+        let metadata = ResourceMetadata {
+            texture,
+            name,
+            description,
+            tooltip_text,
+        };
 
         InventoryItem { metadata, ..item }
     }
@@ -237,8 +278,21 @@ impl AsyncLoader {
                 is_identified: true,
             })
             .to_string();
+        let description = self
+            .library
+            .get::<ItemDescription>(ItemDescriptionKey {
+                item_id: item.item_id,
+                is_identified: true,
+            })
+            .to_string();
+        let tooltip_text = item_tooltip_text(&name, &description);
 
-        let metadata = ResourceMetadata { texture, name };
+        let metadata = ResourceMetadata {
+            texture,
+            name,
+            description,
+            tooltip_text,
+        };
 
         ShopItem { metadata, ..item }
     }
@@ -251,11 +305,25 @@ impl AsyncLoader {
         let sprite = self.request_skill_sprite_load(skill_id, &path);
         let actions = self.request_skill_actions_load(skill_id, &path);
 
+        let description = self
+            .library
+            .get::<SkillDescription>(SkillDescriptionKey {
+                skill_id,
+                // Skills that are not learned are shown with the description of
+                // their first level.
+                skill_level: SkillLevel(1),
+            })
+            .to_string();
+        let sp_cost = skill_information.sp_amount.first().copied();
+
         LearnableSkill {
             skill_id,
             maximum_level: skill_information.maximum_level,
             file_name: skill_information.file_name.clone(),
             skill_name: skill_information.name.clone(),
+            description,
+            sp_cost,
+            tooltip_text: skill_tooltip_text(&skill_information.name, sp_cost, skill_information.acquisition),
             can_select_level: skill_information.can_select_level,
             acquisition: skill_information.acquisition,
             required_skills: skill_requirements.required_skills.clone(),

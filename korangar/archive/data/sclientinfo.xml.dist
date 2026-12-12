@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="euc-kr" ?>
+<!--
+    Template for the server configuration of the client.
+
+    The real configuration is NOT part of the repository. To set it up:
+
+        cp korangar/archive/data/sclientinfo.xml.dist korangar/archive/data/sclientinfo.xml
+
+    Then edit `korangar/archive/data/sclientinfo.xml` and set at least:
+
+        <display>   Name of the server, shown in the server selection.
+        <address>   Host name or IP address of the login server.
+        <port>      Port of the login server (usually 6900).
+
+    You can add more `<connection>` entries to offer several servers.
+
+    The values below are only examples. For a description of all fields see:
+    https://github.com/rathena/rathena/wiki/Clientinfo.xml
+-->
+<clientinfo>
+    <desc>Ragnarok Client Information</desc>
+    <servicetype>korea</servicetype>
+    <servertype>sakray</servertype>
+    <readfolder />
+    <connection>
+        <display>Korangar</display>
+        <desc>Ragnarok Online</desc>
+        <balloon>Sakray Server</balloon>
+        <address>49.12.109.207</address>
+        <port>6900</port>
+        <version>20</version>
+        <langtype>1</langtype>
+        <yellow />
+        <aid />
+        <loading>
+            <image>loading00.jpg</image>
+        </loading>
+    </connection>
+</clientinfo>

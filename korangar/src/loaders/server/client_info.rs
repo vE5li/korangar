@@ -299,6 +299,7 @@ impl ServerType {
 
 #[derive(Debug, Clone, Copy, Deserialize, StateElement)]
 pub enum PacketVersion {
+    _20180530,
     _20220406,
     Unsupported(u64),
 }
@@ -310,6 +311,7 @@ where
     let version = Deserialize::deserialize(deserializer)?;
 
     match version {
+        20180530 => Ok(Some(PacketVersion::_20180530)),
         20220406 => Ok(Some(PacketVersion::_20220406)),
         _ => Ok(Some(PacketVersion::Unsupported(version))),
     }
@@ -337,5 +339,48 @@ where
     match value.as_ref() {
         "" => Ok(true),
         _ => panic!("boolean tags may not have any data inside"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use quick_xml::de::from_str;
+
+    use super::*;
+
+    /// The shipped template must always be a valid configuration.
+    #[test]
+    fn parses_template() {
+        const TEMPLATE: &str = include_str!("../../../archive/data/sclientinfo.xml.dist");
+
+        let client_info: ClientInfo = quick_xml::de::from_str(TEMPLATE).unwrap();
+
+        assert_eq!(client_info.services.len(), 1);
+        assert_eq!(client_info.services[0].address, "49.12.109.207");
+        assert_eq!(client_info.services[0].port, 6900);
+    }
+
+    #[test]
+    fn selects_packet_version_20180530_from_client_info() {
+        let client_info: ClientInfo = from_str(
+            r#"
+                <clientinfo>
+                    <servicetype>korea</servicetype>
+                    <servertype>sakray</servertype>
+                    <connection>
+                        <address>127.0.0.1</address>
+                        <port>6900</port>
+                        <version>20</version>
+                        <packet_version>20180530</packet_version>
+                    </connection>
+                </clientinfo>
+            "#,
+        )
+        .unwrap();
+
+        assert!(matches!(
+            client_info.services.as_slice(),
+            [service] if matches!(service.packet_version, Some(PacketVersion::_20180530))
+        ));
     }
 }

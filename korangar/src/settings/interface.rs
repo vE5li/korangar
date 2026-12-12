@@ -1,6 +1,7 @@
 #[cfg(feature = "debug")]
 use korangar_debug::logging::{Colorize, print_debug};
 use korangar_interface::element::StateElement;
+use korangar_networking::MessageChannel;
 use ron::ser::PrettyConfig;
 use rust_state::RustState;
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,48 @@ pub const DEFAULT_THEME_NAME: &str = "^000001default^000000\0";
 pub const MENU_THEMES_PATH: &str = "client/menu_themes";
 pub const IN_GAME_THEMES_PATH: &str = "client/in_game_themes";
 pub const WORLD_THEMES_PATH: &str = "client/world_themes";
+pub const MAX_CHAT_TABS: usize = 10;
+
+#[derive(Clone, Debug, Serialize, Deserialize, RustState, StateElement)]
+#[serde(default)]
+pub struct ChatTabSettings {
+    pub title: String,
+    pub filter_mask: u16,
+    #[serde(skip)]
+    pub unread_count: usize,
+}
+
+impl ChatTabSettings {
+    pub fn general() -> Self {
+        Self {
+            title: "General".to_owned(),
+            filter_mask: MessageChannel::all_chat(),
+            unread_count: 0,
+        }
+    }
+
+    pub fn new(title: String) -> Self {
+        Self {
+            title,
+            filter_mask: MessageChannel::Public.bit() | MessageChannel::System.bit(),
+            unread_count: 0,
+        }
+    }
+
+    pub fn accepts(&self, channel: MessageChannel) -> bool {
+        self.filter_mask & channel.bit() != 0
+    }
+
+    pub fn toggle_channel(&mut self, channel: MessageChannel) {
+        self.filter_mask ^= channel.bit();
+    }
+}
+
+impl Default for ChatTabSettings {
+    fn default() -> Self {
+        Self::general()
+    }
+}
 
 #[derive(Clone, Serialize, Deserialize, RustState, StateElement)]
 pub struct InterfaceSettings {
@@ -24,6 +67,8 @@ pub struct InterfaceSettings {
     pub menu_theme: String,
     pub in_game_theme: String,
     pub world_theme: String,
+    #[serde(default)]
+    pub chat_tabs: Vec<ChatTabSettings>,
 }
 
 impl Default for InterfaceSettings {
@@ -34,6 +79,7 @@ impl Default for InterfaceSettings {
             menu_theme: DEFAULT_THEME_NAME.to_string(),
             in_game_theme: DEFAULT_THEME_NAME.to_string(),
             world_theme: DEFAULT_THEME_NAME.to_string(),
+            chat_tabs: vec![ChatTabSettings::general()],
         }
     }
 }
@@ -57,6 +103,19 @@ impl InterfaceSettings {
         std::fs::read_to_string(Self::FILE_NAME)
             .ok()
             .and_then(|data| ron::from_str(&data).ok())
+            .map(|mut settings: Self| {
+                settings.normalize_chat_tabs();
+                settings
+            })
+    }
+
+    fn normalize_chat_tabs(&mut self) {
+        if self.chat_tabs.is_empty() {
+            self.chat_tabs.push(ChatTabSettings::general());
+        }
+
+        self.chat_tabs.truncate(MAX_CHAT_TABS);
+        self.chat_tabs[0].title = "General".to_owned();
     }
 
     pub fn save(&self) {
@@ -137,5 +196,41 @@ impl Default for InterfaceSettingsCapabilities {
             in_game_themes: Self::load_themes(IN_GAME_THEMES_PATH),
             world_themes: Self::load_themes(WORLD_THEMES_PATH),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn general_tab_defaults_to_chat_without_log_channels() {
+        let general = ChatTabSettings::general();
+
+        assert!(MessageChannel::ALL[..6].iter().all(|channel| general.accepts(*channel)));
+        assert!(!general.accepts(MessageChannel::ItemLog));
+        assert!(!general.accepts(MessageChannel::BattleLog));
+    }
+
+    #[test]
+    fn custom_tabs_default_to_public_and_system() {
+        let tab = ChatTabSettings::new("Tab 2".to_owned());
+
+        assert!(tab.accepts(MessageChannel::Public));
+        assert!(tab.accepts(MessageChannel::System));
+        assert!(!tab.accepts(MessageChannel::Shout));
+        assert!(!tab.accepts(MessageChannel::ItemLog));
+    }
+
+    #[test]
+    fn channel_filter_can_be_toggled_independently() {
+        let mut tab = ChatTabSettings::general();
+
+        tab.toggle_channel(MessageChannel::Party);
+
+        assert!(!tab.accepts(MessageChannel::Party));
+        assert!(tab.accepts(MessageChannel::Guild));
+        tab.toggle_channel(MessageChannel::Party);
+        assert!(tab.accepts(MessageChannel::Party));
     }
 }

@@ -3,7 +3,7 @@ use cgmath::Vector2;
 #[cfg(feature = "debug")]
 use korangar_debug::profiling::FrameMeasurement;
 use korangar_interface::event::{ClickHandler, Event, EventQueue};
-use korangar_networking::{InventoryItem, ShopItem};
+use korangar_networking::{InventoryItem, MessageChannel, ShopItem};
 use ragnarok_packets::{
     AccountId, BuyOrSellOption, CharacterId, CharacterServerInformation, EntityId, HotbarSlot, ShopId, SkillId, SoldItemInformation,
     StatUpType, TilePosition,
@@ -53,8 +53,19 @@ pub enum InputEvent {
         /// Amount of rotation.
         rotation: f32,
     },
+    /// Tilt the player camera up or down.
+    TiltCamera {
+        /// Amount to tilt.
+        tilt: f32,
+        /// Whether to use the extended minimum pitch.
+        extended: bool,
+    },
     /// Reset the player camera rotation.
     ResetCameraRotation,
+    /// Reset the player camera pitch and zoom.
+    ResetCameraPitchAndZoom,
+    /// Toggle the player's extended zoom range.
+    ToggleCameraZoomMode,
     /// Open or close the menu window. Only works while playing.
     ToggleMenuWindow,
     /// Open or close the inventory window. Only works while playing.
@@ -79,9 +90,14 @@ pub enum InputEvent {
     CloseTopWindow,
     /// Toggle if the user interface should be rendered or not.
     ToggleShowInterface,
-    /// Select a character to start playing.
+    /// Highlight a character or empty slot in the selection screen.
     SelectCharacter {
         /// Slot that the selected character is in.
+        slot: usize,
+    },
+    /// Enter the game with the character in a specific slot.
+    EnterCharacter {
+        /// Slot containing the character to enter with.
         slot: usize,
     },
     /// Open a window to create a new character.
@@ -129,6 +145,16 @@ pub enum InputEvent {
         /// Text of the message.
         text: String,
     },
+    /// Select a chat tab by index.
+    SelectChatTab { index: usize },
+    /// Create a new chat tab.
+    CreateChatTab,
+    /// Close a chat tab. The general tab cannot be closed.
+    CloseChatTab { index: usize },
+    /// Toggle a channel in the selected tab's filter.
+    ToggleChatChannel { channel: MessageChannel },
+    /// Move to the next or previous chat tab.
+    CycleChatTab { backwards: bool },
     /// Action for the "Next"-button in a dialog.
     NextDialog {
         /// Id of the NPC the player is in a dialog with.
@@ -145,6 +171,15 @@ pub enum InputEvent {
         npc_id: EntityId,
         /// Id of the option.
         option: i8,
+    },
+    /// Show the description window of an item or a skill.
+    ShowDescription {
+        /// Name shown in the title of the window.
+        name: String,
+        /// Line shown between the name and the description.
+        summary: Option<String>,
+        /// Description shown in the window.
+        description: String,
     },
     /// Move an item in the user interface.
     MoveItem {

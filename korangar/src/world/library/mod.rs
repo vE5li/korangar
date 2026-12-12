@@ -1,12 +1,15 @@
 mod baby_job;
+mod item_description;
 mod item_info;
 mod item_name;
 mod item_resource;
 mod job_identity;
 mod map_sky_data;
+mod skill_description;
 mod skill_information;
 mod skill_requirements;
 mod skill_tree;
+mod translation;
 
 use std::hash::Hash;
 
@@ -14,23 +17,28 @@ use encoding_rs::EUC_KR;
 use hashbrown::HashMap;
 use korangar_loaders::FileLoader;
 use mlua::Lua;
+use ragnarok_packets::JobId;
 
 pub use self::baby_job::IsBabyJob;
+pub use self::item_description::{ItemDescription, ItemDescriptionKey};
 pub use self::item_info::ItemInfo;
 pub use self::item_name::{ItemName, ItemNameKey};
 pub use self::item_resource::{ItemResource, ItemResourceKey};
 pub use self::job_identity::JobIdentity;
 pub use self::map_sky_data::MapSkyData;
+pub use self::skill_description::{SkillDescription, SkillDescriptionKey};
 pub use self::skill_tree::SkillTreeLayout;
 use crate::loaders::GameFileLoader;
 pub use crate::world::library::skill_information::SkillListInformation;
 pub use crate::world::library::skill_requirements::{SkillListKey, SkillListRequirements};
+use crate::world::library::translation::Translations;
 
 pub struct Library {
     job_identity_table: <JobIdentity as Table>::Storage,
     item_info_table: <ItemInfo as Table>::Storage,
     map_sky_data_table: <MapSkyData as Table>::Storage,
     skill_information_table: <SkillListInformation as Table>::Storage,
+    skill_description_table: <SkillDescription as Table>::Storage,
     skill_requirements_table: <SkillListRequirements as Table>::Storage,
     skill_tree_table: <SkillTreeLayout as Table>::Storage,
     baby_job_table: <IsBabyJob as Table>::Storage,
@@ -38,11 +46,20 @@ pub struct Library {
 
 impl Library {
     pub fn new(game_file_loader: &GameFileLoader) -> mlua::Result<Self> {
+        let translations = Translations::load(game_file_loader);
+
         let job_identity_table = JobIdentity::load(game_file_loader)?;
-        let item_info_table = ItemInfo::load(game_file_loader)?;
+
+        let mut item_info_table = ItemInfo::load(game_file_loader)?;
+        translations.apply_to_items(&mut item_info_table);
+
         let map_sky_data_table = MapSkyData::load(game_file_loader)?;
-        let skill_information_table = SkillListInformation::load(game_file_loader)?;
+
+        let mut skill_information_table = SkillListInformation::load(game_file_loader)?;
+        translations.apply_to_skills(&mut skill_information_table);
+
         let skill_requirements_table = SkillListRequirements::load(game_file_loader)?;
+        let skill_description_table = SkillDescription::load(game_file_loader)?;
         let skill_tree_table = SkillTreeLayout::load(game_file_loader)?;
         let baby_job_table = IsBabyJob::load(game_file_loader)?;
 
@@ -51,6 +68,7 @@ impl Library {
             item_info_table,
             map_sky_data_table,
             skill_information_table,
+            skill_description_table,
             skill_requirements_table,
             skill_tree_table,
             baby_job_table,
@@ -60,6 +78,13 @@ impl Library {
     #[inline(always)]
     pub fn get<T: Table>(&self, key: T::Key<'_>) -> &T {
         T::get(self, key)
+    }
+
+    pub fn job_names(&self) -> std::collections::HashMap<JobId, String> {
+        self.job_identity_table
+            .iter()
+            .map(|(job_id, identity)| (*job_id, identity.to_string()))
+            .collect()
     }
 }
 

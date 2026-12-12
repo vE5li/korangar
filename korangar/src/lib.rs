@@ -2250,6 +2250,7 @@ impl Client {
 
                     let packet_version = match service.packet_version {
                         Some(packet_version) => match packet_version {
+                            PacketVersion::_20180530 => SupportedPacketVersion::_20180530,
                             PacketVersion::_20220406 => SupportedPacketVersion::_20220406,
                             PacketVersion::Unsupported(packet_version) => {
                                 self.interface.open_window(ErrorWindow::new(format!(

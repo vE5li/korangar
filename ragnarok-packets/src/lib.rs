@@ -7,8 +7,8 @@ mod position;
 use std::net::Ipv4Addr;
 
 use ragnarok_bytes::{
-    ByteConvertable, ByteReader, ByteWriter, ConversionError, ConversionResult, ConversionResultExt, FixedByteSize, FromBytes, FromBytesExt,
-    ToBytes,
+    ByteConvertable, ByteReader, ByteWriter, ConversionError, ConversionResult, ConversionResultExt, FixedByteSize, FromBytes,
+    FromBytesExt, ToBytes,
 };
 #[cfg(feature = "derive")]
 pub use ragnarok_macros::{CharacterServer, ClientPacket, LoginServer, MapServer, Packet, ServerPacket};
@@ -564,11 +564,70 @@ pub struct MapServerLoginPacket {
     pub unknown: [u8; 4],
 }
 
+/// Map-server login packet used by the 2018-05-30 client.
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0888)]
+pub struct MapServerLoginPacket20180530 {
+    pub account_id: AccountId,
+    pub character_id: CharacterId,
+    pub login_id1: u32,
+    pub client_tick: ClientTick,
+    pub sex: Sex,
+}
+
 #[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[header(0x0283)]
 pub struct Packet8302 {
     pub entity_id: EntityId,
+}
+
+/// Opaque variable-length 2018 inventory packet. The client can safely ignore
+/// the item contents while still consuming the packet from the TCP stream.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0991)]
+#[variable_length]
+pub struct RegularItemListPacket20180530 {
+    #[length_remaining]
+    pub data: Vec<u8>,
+}
+
+/// Opaque variable-length 2018 equipment packet.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0992)]
+#[variable_length]
+pub struct EquippableItemListPacket20180530 {
+    #[length_remaining]
+    pub data: Vec<u8>,
+}
+
+/// Opaque fixed-size item pickup notification for the 2018 protocol.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0990)]
+pub struct ItemPickupNotification20180530 {
+    pub data: [u8; 29],
+}
+
+/// Fixed-size item pickup notification used by the 2018 protocol.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0A0C)]
+pub struct ItemPickupNotification20180530V6 {
+    pub data: [u8; 54],
+}
+
+/// Variable-length version-6 equipment inventory list used by 2018 clients.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0A0D)]
+#[variable_length]
+pub struct EquippableInventoryListPacket20180530V6 {
+    #[length_remaining]
+    pub data: Vec<u8>,
 }
 
 /// Sent by the client to the character server when the player tries to create
@@ -642,12 +701,12 @@ pub struct CharacterInformation {
 }
 
 impl CharacterInformation {
-    /// Size of `CHARACTER_INFO` for `PACKETVER_RE_NUM >= 20211103` or
-    /// `PACKETVER_MAIN_NUM >= 20220330` (64 bit hp/sp).
-    const MODERN_SIZE: usize = 175;
     /// Size of `CHARACTER_INFO` for older clients (32 bit hp/maxhp, 16 bit
     /// sp/maxsp).
     const LEGACY_SIZE: usize = 155;
+    /// Size of `CHARACTER_INFO` for `PACKETVER_RE_NUM >= 20211103` or
+    /// `PACKETVER_MAIN_NUM >= 20220330` (64 bit hp/sp).
+    const MODERN_SIZE: usize = 175;
 
     fn from_bytes_with_layout(byte_reader: &mut ByteReader, legacy: bool) -> ConversionResult<Self> {
         let character_id = CharacterId::from_bytes(byte_reader)?;
@@ -746,6 +805,135 @@ impl FromBytes for CharacterInformation {
             )))
         }
     }
+}
+
+/// Character data sent by the 2018-05-30 client protocol.
+///
+/// The 2018 protocol uses 32-bit HP values and 16-bit SP values. The client
+/// representation widened those fields in 2022-03-30.
+#[derive(Debug, Clone, ByteConvertable, FixedByteSize)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+pub struct CharacterInformation20180530 {
+    pub character_id: CharacterId,
+    pub experience: i64,
+    pub money: i32,
+    pub job_experience: i64,
+    pub job_level: i32,
+    pub body_state: i32,
+    pub health_state: i32,
+    pub effect_state: i32,
+    pub virtue: i32,
+    pub honor: i32,
+    pub stat_points: i16,
+    pub health_points: i32,
+    pub maximum_health_points: i32,
+    pub spell_points: i16,
+    pub maximum_spell_points: i16,
+    pub movement_speed: i16,
+    pub job_id: JobId,
+    pub head: i16,
+    pub body: i16,
+    pub weapon: i16,
+    pub base_level: i16,
+    pub sp_point: i16,
+    pub accessory: i16,
+    pub shield: i16,
+    pub accessory2: i16,
+    pub accessory3: i16,
+    pub head_palette: i16,
+    pub body_palette: i16,
+    #[length(24)]
+    pub name: String,
+    pub strength: u8,
+    pub agility: u8,
+    pub vitality: u8,
+    pub intelligence: u8,
+    pub dexterity: u8,
+    pub luck: u8,
+    pub character_number: u8,
+    pub hair_color: u8,
+    pub b_is_changed_char: i16,
+    #[length(16)]
+    pub map_name: String,
+    pub deletion_reverse_date: i32,
+    pub robe_palette: i32,
+    pub character_slot_change_count: i32,
+    pub character_name_change_count: i32,
+    pub sex: Sex,
+}
+
+impl From<CharacterInformation20180530> for CharacterInformation {
+    fn from(character: CharacterInformation20180530) -> Self {
+        Self {
+            character_id: character.character_id,
+            experience: character.experience,
+            money: character.money,
+            job_experience: character.job_experience,
+            job_level: character.job_level,
+            body_state: character.body_state,
+            health_state: character.health_state,
+            effect_state: character.effect_state,
+            virtue: character.virtue,
+            honor: character.honor,
+            stat_points: character.stat_points,
+            health_points: character.health_points as i64,
+            maximum_health_points: character.maximum_health_points as i64,
+            spell_points: character.spell_points as i64,
+            maximum_spell_points: character.maximum_spell_points as i64,
+            movement_speed: character.movement_speed,
+            job_id: character.job_id,
+            head: character.head,
+            body: character.body,
+            weapon: character.weapon,
+            base_level: character.base_level,
+            sp_point: character.sp_point,
+            accessory: character.accessory,
+            shield: character.shield,
+            accessory2: character.accessory2,
+            accessory3: character.accessory3,
+            head_palette: character.head_palette,
+            body_palette: character.body_palette,
+            name: character.name,
+            strength: character.strength,
+            agility: character.agility,
+            vitality: character.vitality,
+            intelligence: character.intelligence,
+            dexterity: character.dexterity,
+            luck: character.luck,
+            character_number: character.character_number,
+            hair_color: character.hair_color,
+            b_is_changed_char: character.b_is_changed_char,
+            map_name: character.map_name,
+            deletion_reverse_date: character.deletion_reverse_date,
+            robe_palette: character.robe_palette,
+            character_slot_change_count: character.character_slot_change_count,
+            character_name_change_count: character.character_name_change_count,
+            sex: character.sex,
+        }
+    }
+}
+
+/// Character list sent to 2018-05-30 clients after character-server login.
+#[derive(Debug, Clone, Packet, ServerPacket, CharacterServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x006B)]
+#[variable_length]
+pub struct CharacterListPacket20180530 {
+    pub maximum_slot_count: u8,
+    pub available_slot_count: u8,
+    pub vip_slot_count: u8,
+    #[new_default]
+    pub unknown: [u8; 20],
+    #[repeating_remaining]
+    pub character_information: Vec<CharacterInformation20180530>,
+}
+
+/// Character creation response used by the 2018-05-30 client protocol.
+#[derive(Debug, Clone, Packet, ServerPacket, CharacterServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0B6F)]
+pub struct CreateCharacterSuccessPacket20180530 {
+    pub character_information: CharacterInformation20180530,
 }
 
 #[cfg(feature = "interface")]
@@ -1014,6 +1202,13 @@ pub struct RequestDetailsPacket {
     pub entity_id: EntityId,
 }
 
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0898)]
+pub struct RequestDetailsPacket20180530 {
+    pub entity_id: EntityId,
+}
+
 /// Sent by the map server to the client as a response to
 /// [RequestDetailsPacket]. Provides additional information about the player.
 #[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
@@ -1104,6 +1299,17 @@ pub struct SpriteChangePacket {
     pub sprite_type: SpriteChangeType,
     pub value: u32,
     pub value2: u32,
+}
+
+/// Sprite change packet used by rAthena before the second value was added.
+/// Its total wire size is 11 bytes, including the packet header.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x01D7)]
+pub struct SpriteChangePacket20180530 {
+    pub account_id: AccountId,
+    pub sprite_type: SpriteChangeType,
+    pub value: u32,
 }
 
 #[derive(Debug, Clone, ByteConvertable)]
@@ -1787,8 +1993,23 @@ pub struct RequestActionPacket {
 
 #[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x088E)]
+pub struct RequestActionPacket20180530 {
+    pub npc_id: EntityId,
+    pub action: Action,
+}
+
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[header(0x0362)]
 pub struct ItemPickupRequestPacket {
+    pub entity_id: EntityId,
+}
+
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0933)]
+pub struct ItemPickupRequestPacket20180530 {
     pub entity_id: EntityId,
 }
 
@@ -1889,6 +2110,14 @@ pub struct RequestServerTickPacket {
     pub client_tick: ClientTick,
 }
 
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0363)]
+#[ping]
+pub struct RequestServerTickPacket20180530 {
+    pub client_tick: ClientTick,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, ByteConvertable)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[numeric_type(u16)]
@@ -1973,7 +2202,52 @@ pub struct MovingEntityAppearPacket {
     pub health_points: i32,
     pub is_boss: u8,
     pub body: u16,
-    #[length(24)]
+    #[length_remaining]
+    pub name: String,
+}
+
+/// Moving entity appearance layout used by clients before the 2018-11-21
+/// switch to 32-bit weapon and shield identifiers.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x09FD)]
+#[variable_length]
+pub struct MovingEntityAppearPacket20180530 {
+    pub object_type: u8,
+    pub entity_id: EntityId,
+    pub group_id: u32,
+    pub movement_speed: u16,
+    pub body_state: u16,
+    pub health_state: u16,
+    pub effect_state: u32,
+    pub job_id: JobId,
+    pub head: u16,
+    pub weapon: u16,
+    pub shield: u16,
+    pub accessory: u16,
+    pub move_start_time: u32,
+    pub accessory2: u16,
+    pub accessory3: u16,
+    pub head_palette: u16,
+    pub body_palette: u16,
+    pub head_direction: u16,
+    pub robe: u16,
+    pub guild_id: u32,
+    pub emblem_version: u16,
+    pub honor: u16,
+    pub virtue: u32,
+    pub is_pk_mode_on: u8,
+    pub sex: Sex,
+    pub position: WorldPosition2,
+    pub x_size: u8,
+    pub y_size: u8,
+    pub c_level: u16,
+    pub font: u16,
+    pub maximum_health_points: i32,
+    pub health_points: i32,
+    pub is_boss: u8,
+    pub body: u16,
+    #[length_remaining]
     pub name: String,
 }
 
@@ -2025,7 +2299,50 @@ pub struct EntityAppearPacket {
     pub health_points: i32,
     pub is_boss: u8,
     pub body: u16,
-    #[length(24)]
+    #[length_remaining]
+    pub name: String,
+}
+
+/// Stationary entity appearance layout used by the 2018-05-30 client.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x09FE)]
+#[variable_length]
+pub struct EntityAppearPacket20180530 {
+    pub object_type: u8,
+    pub entity_id: EntityId,
+    pub group_id: u32,
+    pub movement_speed: u16,
+    pub body_state: u16,
+    pub health_state: u16,
+    pub effect_state: u32,
+    pub job_id: JobId,
+    pub head: u16,
+    pub weapon: u16,
+    pub shield: u16,
+    pub accessory: u16,
+    pub accessory2: u16,
+    pub accessory3: u16,
+    pub head_palette: u16,
+    pub body_palette: u16,
+    pub head_direction: u16,
+    pub robe: u16,
+    pub guild_id: u32,
+    pub emblem_version: u16,
+    pub honor: u16,
+    pub virtue: u32,
+    pub is_pk_mode_on: u8,
+    pub sex: Sex,
+    pub position: WorldPosition,
+    pub x_size: u8,
+    pub y_size: u8,
+    pub c_level: u16,
+    pub font: u16,
+    pub maximum_health_points: i32,
+    pub health_points: i32,
+    pub is_boss: u8,
+    pub body: u16,
+    #[length_remaining]
     pub name: String,
 }
 
@@ -2068,7 +2385,51 @@ pub struct EntityAppear2Packet {
     pub health_points: i32,
     pub is_boss: u8,
     pub body: u16,
-    #[length(24)]
+    #[length_remaining]
+    pub name: String,
+}
+
+/// Existing entity appearance layout used by the 2018-05-30 client.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x09FF)]
+#[variable_length]
+pub struct EntityAppear2Packet20180530 {
+    pub object_type: u8,
+    pub entity_id: EntityId,
+    pub group_id: u32,
+    pub movement_speed: u16,
+    pub body_state: u16,
+    pub health_state: u16,
+    pub effect_state: u32,
+    pub job_id: JobId,
+    pub head: u16,
+    pub weapon: u16,
+    pub shield: u16,
+    pub accessory: u16,
+    pub accessory2: u16,
+    pub accessory3: u16,
+    pub head_palette: u16,
+    pub body_palette: u16,
+    pub head_direction: u16,
+    pub robe: u16,
+    pub guild_id: u32,
+    pub emblem_version: u16,
+    pub honor: u16,
+    pub virtue: u32,
+    pub is_pk_mode_on: u8,
+    pub sex: Sex,
+    pub position: WorldPosition,
+    pub x_size: u8,
+    pub y_size: u8,
+    pub state: u8,
+    pub c_level: u16,
+    pub font: u16,
+    pub maximum_health_points: i32,
+    pub health_points: i32,
+    pub is_boss: u8,
+    pub body: u16,
+    #[length_remaining]
     pub name: String,
 }
 
@@ -2142,6 +2503,15 @@ impl HotkeyData {
 pub struct UpdateHotkeysPacket {
     pub rotate: u8,
     pub tab: HotbarTab,
+    pub hotkeys: [HotkeyData; 38],
+}
+
+/// Hotkey data sent to clients using the 2018-05-30 packet version.
+#[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x0A00)]
+pub struct UpdateHotkeysPacket20180530 {
+    pub rotate: u8,
     pub hotkeys: [HotkeyData; 38],
 }
 
@@ -4041,6 +4411,15 @@ pub struct DisconnectResponsePacket {
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[header(0x0438)]
 pub struct UseSkillAtIdPacket {
+    pub skill_level: SkillLevel,
+    pub skill_id: SkillId,
+    pub target_id: EntityId,
+}
+
+#[derive(Debug, Clone, Packet, ClientPacket, MapServer)]
+#[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
+#[header(0x089B)]
+pub struct UseSkillAtIdPacket20180530 {
     pub skill_level: SkillLevel,
     pub skill_id: SkillId,
     pub target_id: EntityId,

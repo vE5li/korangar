@@ -48,6 +48,23 @@ impl From<EntityAppearPacket> for EntityData {
     }
 }
 
+impl From<EntityAppearPacket20180530> for EntityData {
+    fn from(packet: EntityAppearPacket20180530) -> Self {
+        Self {
+            entity_id: packet.entity_id,
+            movement_speed: packet.movement_speed,
+            job_id: packet.job_id,
+            head: packet.head,
+            position: packet.position,
+            destination: None,
+            health_points: packet.health_points,
+            maximum_health_points: packet.maximum_health_points,
+            head_direction: packet.head_direction as usize,
+            sex: packet.sex,
+        }
+    }
+}
+
 impl From<EntityAppear2Packet> for EntityData {
     fn from(packet: EntityAppear2Packet) -> Self {
         Self {
@@ -65,8 +82,44 @@ impl From<EntityAppear2Packet> for EntityData {
     }
 }
 
+impl From<EntityAppear2Packet20180530> for EntityData {
+    fn from(packet: EntityAppear2Packet20180530) -> Self {
+        Self {
+            entity_id: packet.entity_id,
+            movement_speed: packet.movement_speed,
+            job_id: packet.job_id,
+            head: packet.head,
+            position: packet.position,
+            destination: None,
+            health_points: packet.health_points,
+            maximum_health_points: packet.maximum_health_points,
+            head_direction: packet.head_direction as usize,
+            sex: packet.sex,
+        }
+    }
+}
+
 impl From<MovingEntityAppearPacket> for EntityData {
     fn from(packet: MovingEntityAppearPacket) -> Self {
+        let (origin, destination) = packet.position.to_origin_destination();
+
+        Self {
+            entity_id: packet.entity_id,
+            movement_speed: packet.movement_speed,
+            job_id: packet.job_id,
+            head: packet.head,
+            position: origin,
+            destination: Some(destination),
+            health_points: packet.health_points,
+            maximum_health_points: packet.maximum_health_points,
+            head_direction: packet.head_direction as usize,
+            sex: packet.sex,
+        }
+    }
+}
+
+impl From<MovingEntityAppearPacket20180530> for EntityData {
+    fn from(packet: MovingEntityAppearPacket20180530) -> Self {
         let (origin, destination) = packet.position.to_origin_destination();
 
         Self {

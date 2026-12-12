@@ -105,6 +105,25 @@ pub fn register_character_server_packets<Callback>(
 where
     Callback: PacketCallback,
 {
+    register_character_server_packets_inner(packet_handler, false)
+}
+
+pub(super) fn register_character_server_packets_20180530<Callback>(
+    packet_handler: &mut PacketHandler<NetworkEventList, Callback>,
+) -> Result<(), DuplicateHandlerError>
+where
+    Callback: PacketCallback,
+{
+    register_character_server_packets_inner(packet_handler, true)
+}
+
+fn register_character_server_packets_inner<Callback>(
+    packet_handler: &mut PacketHandler<NetworkEventList, Callback>,
+    is_20180530: bool,
+) -> Result<(), DuplicateHandlerError>
+where
+    Callback: PacketCallback,
+{
     packet_handler.register(|packet: LoginFailedPacket| {
         let reason = packet.reason;
         let message = match reason {
@@ -126,7 +145,13 @@ where
     packet_handler.register(|packet: LegacyRequestCharacterListSuccessPacket| NetworkEvent::CharacterList {
         characters: packet.character_information,
     })?;
-    packet_handler.register_noop::<CharacterListPacket>()?;
+    if is_20180530 {
+        packet_handler.register(|packet: CharacterListPacket20180530| NetworkEvent::CharacterList {
+            characters: packet.character_information.into_iter().map(Into::into).collect(),
+        })?;
+    } else {
+        packet_handler.register_noop::<CharacterListPacket>()?;
+    }
     packet_handler.register_noop::<CharacterSlotPagePacket>()?;
     packet_handler.register_noop::<CharacterBanListPacket>()?;
     packet_handler.register_noop::<LoginPincodePacket>()?;
@@ -156,9 +181,15 @@ where
 
         NetworkEvent::CharacterSelectionFailed { reason, message }
     })?;
-    packet_handler.register(|packet: CreateCharacterSuccessPacket| NetworkEvent::CharacterCreated {
-        character_information: packet.character_information,
-    })?;
+    if is_20180530 {
+        packet_handler.register(|packet: CreateCharacterSuccessPacket20180530| NetworkEvent::CharacterCreated {
+            character_information: packet.character_information.into(),
+        })?;
+    } else {
+        packet_handler.register(|packet: CreateCharacterSuccessPacket| NetworkEvent::CharacterCreated {
+            character_information: packet.character_information,
+        })?;
+    }
     packet_handler.register(|packet: CharacterCreationFailedPacket| {
         let reason = packet.reason;
         let message = match reason {
@@ -190,6 +221,25 @@ where
 
 pub fn register_map_server_packets<Callback>(
     packet_handler: &mut PacketHandler<NetworkEventList, Callback>,
+) -> Result<(), DuplicateHandlerError>
+where
+    Callback: PacketCallback,
+{
+    register_map_server_packets_inner(packet_handler, false)
+}
+
+pub(super) fn register_map_server_packets_20180530<Callback>(
+    packet_handler: &mut PacketHandler<NetworkEventList, Callback>,
+) -> Result<(), DuplicateHandlerError>
+where
+    Callback: PacketCallback,
+{
+    register_map_server_packets_inner(packet_handler, true)
+}
+
+fn register_map_server_packets_inner<Callback>(
+    packet_handler: &mut PacketHandler<NetworkEventList, Callback>,
+    is_20180530: bool,
 ) -> Result<(), DuplicateHandlerError>
 where
     Callback: PacketCallback,
@@ -294,18 +344,39 @@ where
     packet_handler.register(|packet: ResurrectionPacket| NetworkEvent::ResurrectPlayer {
         entity_id: packet.entity_id,
     })?;
-    packet_handler.register(|packet: EntityAppearPacket| NetworkEvent::AddEntity {
-        entity_data: packet.into(),
-    })?;
-    packet_handler.register(|packet: EntityAppear2Packet| NetworkEvent::AddEntity {
-        entity_data: packet.into(),
-    })?;
-    packet_handler.register(|packet: MovingEntityAppearPacket| NetworkEvent::AddEntity {
-        entity_data: packet.into(),
-    })?;
-    packet_handler.register(|packet: EntityDisAppearPacket| NetworkEvent::RemoveEntity {
-        entity_id: packet.entity_id,
-        reason: packet.reason,
+    if is_20180530 {
+        packet_handler.register(|packet: EntityAppearPacket20180530| NetworkEvent::AddEntity {
+            entity_data: packet.into(),
+        })?;
+        packet_handler.register(|packet: EntityAppear2Packet20180530| NetworkEvent::AddEntity {
+            entity_data: packet.into(),
+        })?;
+        packet_handler.register(|packet: MovingEntityAppearPacket20180530| NetworkEvent::AddEntity {
+            entity_data: packet.into(),
+        })?;
+    } else {
+        packet_handler.register(|packet: EntityAppearPacket| NetworkEvent::AddEntity {
+            entity_data: packet.into(),
+        })?;
+        packet_handler.register(|packet: EntityAppear2Packet| NetworkEvent::AddEntity {
+            entity_data: packet.into(),
+        })?;
+        packet_handler.register(|packet: MovingEntityAppearPacket| NetworkEvent::AddEntity {
+            entity_data: packet.into(),
+        })?;
+    }
+    packet_handler.register(|packet: EntityDisAppearPacket| {
+        if std::env::var_os("KORANGAR_PACKET_LOG").is_some() {
+            eprintln!(
+                "[network:map server] entity disappear id={} reason={:?}",
+                packet.entity_id.0, packet.reason
+            );
+        }
+
+        NetworkEvent::RemoveEntity {
+            entity_id: packet.entity_id,
+            reason: packet.reason,
+        }
     })?;
     packet_handler.register(|packet: GroundItemAppearPacket| NetworkEvent::AddGroundItem {
         entity_id: packet.entity_id,
@@ -367,17 +438,31 @@ where
     packet_handler.register_noop::<AchievementUpdatePacket>()?;
     packet_handler.register_noop::<AchievementListPacket>()?;
     packet_handler.register_noop::<CriticalWeightUpdatePacket>()?;
-    packet_handler.register(|packet: SpriteChangePacket| match packet.sprite_type {
-        SpriteChangeType::Base => Some(NetworkEvent::ChangeJob {
-            account_id: packet.account_id,
-            job_id: JobId(packet.value as u16),
-        }),
-        SpriteChangeType::Hair => Some(NetworkEvent::ChangeHair {
-            account_id: packet.account_id,
-            hair_id: packet.value,
-        }),
-        _ => None,
-    })?;
+    if is_20180530 {
+        packet_handler.register(|packet: SpriteChangePacket20180530| match packet.sprite_type {
+            SpriteChangeType::Base => Some(NetworkEvent::ChangeJob {
+                account_id: packet.account_id,
+                job_id: JobId(packet.value as u16),
+            }),
+            SpriteChangeType::Hair => Some(NetworkEvent::ChangeHair {
+                account_id: packet.account_id,
+                hair_id: packet.value,
+            }),
+            _ => None,
+        })?;
+    } else {
+        packet_handler.register(|packet: SpriteChangePacket| match packet.sprite_type {
+            SpriteChangeType::Base => Some(NetworkEvent::ChangeJob {
+                account_id: packet.account_id,
+                job_id: JobId(packet.value as u16),
+            }),
+            SpriteChangeType::Hair => Some(NetworkEvent::ChangeHair {
+                account_id: packet.account_id,
+                hair_id: packet.value,
+            }),
+            _ => None,
+        })?;
+    }
     packet_handler.register({
         let inventory_items = inventory_items.clone();
 

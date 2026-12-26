@@ -225,7 +225,7 @@ fn main() {
         EntityAppearPacket,
         EntityAppear2Packet,
         MovingEntityAppearPacket,
-        EntityDisAppearPacket,
+        EntityDisappearPacket,
         UpdateStatPacket,
         UpdateStatPacket1,
         UpdateStatPacket2,

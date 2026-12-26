@@ -295,7 +295,7 @@ where
     packet_handler.register(|packet: MovingEntityAppearPacket| NetworkEvent::AddEntity {
         entity_data: packet.into(),
     })?;
-    packet_handler.register(|packet: EntityDisAppearPacket| NetworkEvent::RemoveEntity {
+    packet_handler.register(|packet: EntityDisappearPacket| NetworkEvent::RemoveEntity {
         entity_id: packet.entity_id,
         reason: packet.reason,
     })?;

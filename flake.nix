@@ -25,11 +25,11 @@
         ];
         buildInputs = with pkgs;
           [libpcap nasm nixpkgs-fmt openssl shaderc shader-slang vulkan-headers vulkan-loader]
-          ++ lib.optional stdenv.isDarwin [
+          ++ lib.optional stdenv.hostPlatform.isDarwin [
             apple-sdk
             moltenvk
           ]
-          ++ lib.optional stdenv.isLinux [
+          ++ lib.optional stdenv.hostPlatform.isLinux [
             alsa-lib.dev
             libxkbcommon
             vulkan-validation-layers
@@ -40,7 +40,7 @@
         shellHook =
           ""
           # For darwin, explicitly set our LD_LIBRARY_PATH, otherwise `cargo run` will not find paths in e.g. `/nix/store`
-          + (pkgs.lib.strings.optionalString pkgs.stdenv.isDarwin ''
+          + (pkgs.lib.strings.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
             export DYLD_LIBRARY_PATH=$DYLD_LIBRARY_PATH:${
               pkgs.lib.strings.makeLibraryPath [
                 pkgs.apple-sdk
@@ -48,7 +48,7 @@
               ]
             };
           '')
-          + (pkgs.lib.strings.optionalString pkgs.stdenv.isLinux ''
+          + (pkgs.lib.strings.optionalString pkgs.stdenv.hostPlatform.isLinux ''
             export VULKAN_SDK="$VULKAN_SDK:${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d:${pkgs.vulkan-headers}";
             export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${
               pkgs.lib.strings.makeLibraryPath [
@@ -59,11 +59,5 @@
             };
           '');
       };
-      # If we want to `nix build` and provide a derivation, we can use
-      # `naersk`, e.g.
-      #   defaultPackage = naersk'.buildPackage {
-      #      src = ./.;
-      #   };
-      #   app.default = { ... }
     });
 }

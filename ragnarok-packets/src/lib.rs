@@ -1734,7 +1734,7 @@ pub enum DisappearanceReason {
 #[derive(Debug, Clone, Packet, ServerPacket, MapServer)]
 #[cfg_attr(feature = "interface", derive(rust_state::RustState, korangar_interface::element::StateElement))]
 #[header(0x0080)]
-pub struct EntityDisAppearPacket {
+pub struct EntityDisappearPacket {
     pub entity_id: EntityId,
     pub reason: DisappearanceReason,
 }

@@ -44,7 +44,7 @@ where
         &mut self,
         camera: &dyn Camera,
         position: Point3<f32>,
-        texture: Graphics::TextureHandle,
+        texture: Graphics::Texture,
         corner_screen_position: [Vector2<f32>; 4],
         texture_coordinates: [Vector2<f32>; 4],
         offset: Vector2<f32>,

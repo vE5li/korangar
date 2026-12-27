@@ -26,7 +26,7 @@ pub struct CacheStatistics {
 
 impl CacheStatistics {
     // FIX: Not sure how to cleanly do this yet
-    #[allow(clippy::too_many_arguments)]
+    /*#[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,
         delta_time: f64,
@@ -53,5 +53,5 @@ impl CacheStatistics {
             self.animation_cache = animation_loader.cache_statistics();
             self.effect_cache = effect_loader.cache_statistics();
         }
-    }
+    }*/
 }

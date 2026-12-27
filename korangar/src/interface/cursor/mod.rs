@@ -59,7 +59,7 @@ impl<Graphics> MouseCursor<Graphics>
 where
     Graphics: GraphicsBackend,
 {
-    pub fn new(sprite_loader: &SpriteLoader<Graphics>, action_loader: &ActionLoader) -> Self {
+    pub fn new(sprite_loader: &SpriteLoader<Graphics>, action_loader: &ActionLoader<Graphics>) -> Self {
         let sprite = sprite_loader.get_or_load("cursors.spr").unwrap();
         let actions = action_loader.get_or_load("cursors.act").unwrap();
         let animation_state = SpriteAnimationState::new(ClientTick(0));

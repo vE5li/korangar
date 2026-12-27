@@ -27,10 +27,13 @@ use crate::world::Camera;
 use crate::world::MarkerIdentifier;
 
 /// Trait to render sprite data.
-pub trait SpriteRenderer {
+pub trait SpriteRenderer<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn render_sprite(
         &self,
-        texture: TextureHandle,
+        texture: Graphics::Texture,
         position: ScreenPosition,
         size: ScreenSize,
         screen_clip: ScreenClip,
@@ -38,14 +41,7 @@ pub trait SpriteRenderer {
         smooth: bool,
     );
 
-    fn render_sdf(
-        &self,
-        texture: TextureHandle,
-        position: ScreenPosition,
-        size: ScreenSize,
-        screen_clip: ScreenClip,
-        color: Color,
-    );
+    fn render_sdf(&self, texture: Graphics::Texture, position: ScreenPosition, size: ScreenSize, screen_clip: ScreenClip, color: Color);
 }
 
 /// Trait to render markers.

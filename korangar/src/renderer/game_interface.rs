@@ -31,24 +31,24 @@ pub struct GameInterfaceRenderer<Graphics>
 where
     Graphics: GraphicsBackend,
 {
-    instructions: RefCell<Vec<RectangleInstruction>>,
+    instructions: RefCell<Vec<RectangleInstruction<Graphics>>>,
     glyphs: RefCell<Vec<GlyphInstruction>>,
     font_loader: Arc<FontLoader>,
     window_size: ScreenSize,
     scaling: Scaling,
     highlight_color: Color,
     #[cfg(feature = "debug")]
-    object_marker_texture: Graphics::TextureHandle,
+    object_marker_texture: Graphics::Texture,
     #[cfg(feature = "debug")]
-    light_source_marker_texture: Graphics::TextureHandle,
+    light_source_marker_texture: Graphics::Texture,
     #[cfg(feature = "debug")]
-    sound_source_marker_texture: Graphics::TextureHandle,
+    sound_source_marker_texture: Graphics::Texture,
     #[cfg(feature = "debug")]
-    effect_source_marker_texture: Graphics::TextureHandle,
+    effect_source_marker_texture: Graphics::Texture,
     #[cfg(feature = "debug")]
-    entity_marker_texture: Graphics::TextureHandle,
+    entity_marker_texture: Graphics::Texture,
     #[cfg(feature = "debug")]
-    shadow_marker_texture: Graphics::TextureHandle,
+    shadow_marker_texture: Graphics::Texture,
 }
 
 impl<Graphics> SpriteRenderer<Graphics> for GameInterfaceRenderer<Graphics>
@@ -57,7 +57,7 @@ where
 {
     fn render_sprite(
         &self,
-        texture: Graphics::TextureHandle,
+        texture: Graphics::Texture,
         position: ScreenPosition,
         size: ScreenSize,
         _screen_clip: ScreenClip,
@@ -69,7 +69,7 @@ where
 
     fn render_sdf(
         &self,
-        texture: Graphics::TextureHandle,
+        texture: Graphics::Texture,
         screen_position: ScreenPosition,
         screen_size: ScreenSize,
         _screen_clip: ScreenClip,
@@ -282,7 +282,7 @@ where
     #[allow(clippy::too_many_arguments)]
     fn render_indexed(
         &self,
-        texture: Graphics::TextureHandle,
+        texture: Graphics::Texture,
         screen_position: ScreenPosition,
         screen_size: ScreenSize,
         color: Color,

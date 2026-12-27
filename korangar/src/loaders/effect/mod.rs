@@ -52,7 +52,7 @@ where
     }
 
     #[allow(clippy::mut_range_bound)]
-    fn load(&self, path: &str, texture_loader: &TextureLoader) -> Result<Arc<Effect<Graphics>>, LoadError> {
+    fn load(&self, path: &str, texture_loader: &TextureLoader<Graphics>) -> Result<Arc<Effect<Graphics>>, LoadError> {
         #[cfg(feature = "debug")]
         let timer = Timer::new_dynamic(format!("load effect from {}", path.magenta()));
 
@@ -183,7 +183,7 @@ where
         Ok(effect)
     }
 
-    pub fn get_or_load(&self, path: &str, texture_loader: &TextureLoader) -> Result<Arc<Effect<Graphics>>, LoadError> {
+    pub fn get_or_load(&self, path: &str, texture_loader: &TextureLoader<Graphics>) -> Result<Arc<Effect<Graphics>>, LoadError> {
         let Some(effect) = self.cache.lock().unwrap().get(path).cloned() else {
             return self.load(path, texture_loader);
         };

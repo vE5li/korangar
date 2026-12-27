@@ -35,7 +35,7 @@ use wgpu::{
 pub use self::buffer::Buffer;
 pub use self::capabilities::*;
 pub use self::color::*;
-pub use self::engine::{GraphicsEngine, GraphicsEngineDescriptor};
+pub use self::engine::{WgpuGraphicsEngine, GraphicsEngineDescriptor};
 #[cfg(feature = "debug")]
 pub use self::error::error_handler;
 pub use self::frame_pacer::*;
@@ -52,6 +52,7 @@ pub use self::texture::*;
 pub use self::vertices::*;
 use crate::NUMBER_OF_POINT_LIGHTS_WITH_SHADOWS;
 use crate::graphics::sampler::{SamplerType, create_new_sampler};
+use crate::korangar_graphics::KorangarGraphicsBackend;
 use crate::korangar_loaders::FoochiveTrait;
 use crate::loaders::ImageType;
 
@@ -73,7 +74,7 @@ pub const FXAA_COLOR_LUMA_TEXTURE_FORMAT: TextureFormat = TextureFormat::Rgba8Un
 /// Trait to prepare all GPU data of contexts, computer and renderer.
 pub(crate) trait Prepare {
     /// Prepares the GPU data.
-    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction);
+    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction<KorangarGraphicsBackend>);
 
     /// Stages the prepared data inside the staging belt.
     fn upload(&mut self, _device: &Device, _staging_belt: &mut StagingBelt, _command_encoder: &mut CommandEncoder);
@@ -418,7 +419,7 @@ pub(crate) struct GlobalContext {
 }
 
 impl Prepare for GlobalContext {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
         self.directional_light_partitions_data.clear();
         self.point_light_data.clear();
 

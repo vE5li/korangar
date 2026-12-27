@@ -252,7 +252,7 @@ where
     Graphics: GraphicsBackend,
 {
     position: Point3<f32>,
-    texture: Graphics::TextureHandle,
+    texture: Graphics::Texture,
     color: Color,
 }
 

@@ -16,12 +16,15 @@ use crate::korangar_graphics::GraphicsBackend;
 use crate::world::MarkerIdentifier;
 
 #[derive(Default)]
-pub struct RenderInstruction<'a> {
+pub struct RenderInstruction<'a, Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub show_interface: bool,
     pub picker_position: ScreenPosition,
     pub uniforms: Uniforms,
     pub indicator: Option<IndicatorInstruction>,
-    pub interface: &'a [InterfaceRectangleInstruction<KorangarGraphicsBackend>],
+    pub interface: &'a [InterfaceRectangleInstruction<Graphics>],
     /// Between 3D world and effects.
     pub bottom_layer_rectangles: &'a [RectangleInstruction],
     /// Between effects and interface.
@@ -32,18 +35,18 @@ pub struct RenderInstruction<'a> {
     pub directional_light_partitions: &'a [DirectionalLightPartitionInstruction],
     pub point_light: &'a [PointLightInstruction],
     pub point_light_with_shadows: &'a [PointLightWithShadowInstruction],
-    pub model_batches: &'a [ModelBatch<KorangarGraphicsBackend>],
+    pub model_batches: &'a [ModelBatch<Graphics>],
     pub models: &'a mut [ModelInstruction],
-    pub entities: &'a mut [EntityInstruction<KorangarGraphicsBackend>],
-    pub directional_shadow_model_batches: &'a [Vec<ModelBatch<KorangarGraphicsBackend>>],
+    pub entities: &'a mut [EntityInstruction<Graphics>],
+    pub directional_shadow_model_batches: &'a [Vec<ModelBatch<Graphics>>],
     pub directional_shadow_models: &'a [ModelInstruction],
-    pub directional_shadow_entities: &'a mut [Vec<EntityInstruction<KorangarGraphicsBackend>>],
-    pub point_shadow_models: &'a [ModelInstruction<KorangarGraphicsBackend>],
-    pub point_shadow_entities: &'a mut [EntityInstruction<KorangarGraphicsBackend>],
-    pub effects: &'a [EffectInstruction<KorangarGraphicsBackend>],
-    pub water: Option<WaterInstruction<'a, KorangarGraphicsBackend>>,
-    pub map_picker_tile_vertex_buffer: Option<&'a KorangarGraphicsBackend::Buffer<KorangarGraphicsBackend::TileVertex>>,
-    pub map_picker_tile_index_buffer: Option<&'a KorangarGraphicsBackend::Buffer<u32>>,
+    pub directional_shadow_entities: &'a mut [Vec<EntityInstruction<Graphics>>],
+    pub point_shadow_models: &'a [ModelInstruction<Graphics>],
+    pub point_shadow_entities: &'a mut [EntityInstruction<Graphics>],
+    pub effects: &'a [EffectInstruction<Graphics>],
+    pub water: Option<WaterInstruction<'a, Graphics>>,
+    pub map_picker_tile_vertex_buffer: Option<&'a Graphics::Buffer<Graphics::TileVertex>>,
+    pub map_picker_tile_index_buffer: Option<&'a Graphics::Buffer<u32>>,
     pub slug_font: Option<&'a SlugFont>,
     #[cfg(feature = "debug")]
     pub render_options: RenderOptions,
@@ -94,7 +97,7 @@ where
     Graphics: GraphicsBackend,
 {
     // TODO: Why is this a ref and the others are owned?
-    pub water_texture: &'a Graphics::TextureHandle,
+    pub water_texture: &'a Graphics::Texture,
     pub water_vertex_buffer: &'a Graphics::Buffer<WaterVertex>,
     pub water_index_buffer: &'a Graphics::Buffer<u32>,
     pub texture_repeat: f32,
@@ -195,7 +198,7 @@ where
         texture_position: Vector2<f32>,
         texture_size: Vector2<f32>,
         linear_filtering: bool,
-        texture: Graphics::TextureHandle,
+        texture: Graphics::Texture,
     },
     Sdf {
         screen_position: ScreenPosition,
@@ -203,7 +206,7 @@ where
         color: Color,
         texture_position: Vector2<f32>,
         texture_size: Vector2<f32>,
-        texture: Graphics::TextureHandle,
+        texture: Graphics::Texture,
     },
     Text {
         screen_position: ScreenPosition,
@@ -215,11 +218,10 @@ where
     },
 }
 
-/// Is not generic over the graphics backend so that the interface renderer can be non-generic.
-/// Instead we keep [`TextureHandle`]s.
+/// Is not generic over the graphics backend so that the interface renderer can
+/// be non-generic. Instead we keep [`TextureHandle`]s.
 #[derive(Clone, Debug)]
-pub enum InterfaceRectangleInstruction
-{
+pub enum InterfaceRectangleInstruction {
     Solid {
         screen_position: ScreenPosition,
         screen_size: ScreenSize,
@@ -313,7 +315,7 @@ where
     pub mirror: bool,
     pub entity_id: EntityId,
     pub add_to_picker: bool,
-    pub texture: Graphics::TextureHandle,
+    pub texture: Graphics::Texture,
     pub distance: f32,
 }
 
@@ -335,7 +337,7 @@ where
     pub source_blend_factor: BlendFactor,
     // TODO: This needs to be Graphics::
     pub destination_blend_factor: BlendFactor,
-    pub texture: Graphics::TextureHandle,
+    pub texture: Graphics::Texture,
 }
 
 #[cfg(feature = "debug")]

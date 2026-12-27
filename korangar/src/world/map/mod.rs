@@ -70,7 +70,7 @@ where
     wave_pitch: Deg<f32>,
     texture_cycling_interval: u32,
     texture_repeat: f32,
-    water_textures: Vec<Graphics::TextureHandle>,
+    water_textures: Vec<Graphics::Texture>,
     vertex_buffer: Arc<Graphics::Buffer<WaterVertex>>,
     index_buffer: Arc<Graphics::Buffer<u32>>,
 }
@@ -87,7 +87,7 @@ where
         wave_pitch: Deg<f32>,
         texture_cycling_interval: u32,
         texture_repeat: f32,
-        water_textures: Vec<Graphics::TextureHandle>,
+        water_textures: Vec<Graphics::Texture>,
         vertex_buffer: Arc<Graphics::Buffer<WaterVertex>>,
         index_buffer: Arc<Graphics::Buffer<u32>>,
     ) -> Self {
@@ -254,19 +254,19 @@ where
         self.background_music_track_name.as_deref()
     }
 
-    pub fn get_texture_set(&self) -> &Arc<TextureSet> {
+    pub fn get_texture_set(&self) -> &Graphics::TextureSet {
         &self.texture_set
     }
 
-    pub fn get_model_vertex_buffer(&self) -> &Arc<Buffer<ModelVertex>> {
+    pub fn get_model_vertex_buffer(&self) -> &Graphics::Buffer<ModelVertex> {
         &self.vertex_buffer
     }
 
-    pub fn get_model_index_buffer(&self) -> &Arc<Buffer<u32>> {
+    pub fn get_model_index_buffer(&self) -> &Graphics::Buffer<u32> {
         &self.index_buffer
     }
 
-    pub fn get_tile_picker_vertex_buffer(&self) -> &Buffer<TileVertex> {
+    pub fn get_tile_picker_vertex_buffer(&self) -> &Graphics::Buffer<TileVertex> {
         &self.tile_picker_vertex_buffer
     }
 
@@ -274,7 +274,7 @@ where
         self.level_bound
     }
 
-    pub fn get_tile_picker_index_buffer(&self) -> &Buffer<u32> {
+    pub fn get_tile_picker_index_buffer(&self) -> &Graphics::Buffer<u32> {
         &self.tile_picker_index_buffer
     }
 

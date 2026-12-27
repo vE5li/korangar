@@ -37,7 +37,7 @@ where
     Graphics: GraphicsBackend,
 {
     AnimationData(Arc<AnimationData>),
-    ItemSprite { texture: Graphics::TextureHandle },
+    ItemSprite { texture: Graphics::Texture },
     SkillSprite { sprite: Arc<Sprite<Graphics>> },
     SkillActions { actions: Arc<Actions> },
     Map { map: Arc<Map>, position: Option<TilePosition> },
@@ -171,7 +171,7 @@ where
     }
 
     #[must_use]
-    pub fn request_item_sprite_load(&self, item_id: ItemId, path: &str, image_type: ImageType) -> Option<Graphics::TextureHandle> {
+    pub fn request_item_sprite_load(&self, item_id: ItemId, path: &str, image_type: ImageType) -> Option<Graphics::Texture> {
         match self.foochive.get_texture(path, image_type) {
             Some(texture) => Some(texture),
             None => {
@@ -194,7 +194,7 @@ where
         }
     }
 
-    pub fn request_inventory_item_metadata_load(&self, item: InventoryItem<NoMetadata>) -> InventoryItem<ResourceMetadata<Graphics>> {
+    pub fn request_inventory_item_metadata_load(&self, item: InventoryItem<NoMetadata>) -> InventoryItem<ResourceMetadata> {
         let is_identified = item.is_identified();
 
         let resource_name = self.library.get::<ItemResource>(ItemResourceKey {
@@ -216,7 +216,7 @@ where
         InventoryItem { metadata, ..item }
     }
 
-    pub fn request_shop_item_metadata_load(&self, item: ShopItem<NoMetadata>) -> ShopItem<ResourceMetadata<Graphics>> {
+    pub fn request_shop_item_metadata_load(&self, item: ShopItem<NoMetadata>) -> ShopItem<ResourceMetadata> {
         let resource_name = self.library.get::<ItemResource>(ItemResourceKey {
             item_id: item.item_id,
             is_identified: true,
@@ -231,6 +231,8 @@ where
             })
             .to_string();
 
+        let texture = some_call_to_get_the_handle(texture);
+
         let metadata = ResourceMetadata { texture, name };
 
         ShopItem { metadata, ..item }
@@ -243,6 +245,8 @@ where
         let path = format!("아이템\\{}", skill_information.file_name);
         let sprite = self.request_skill_sprite_load(skill_id, &path);
         let actions = self.request_skill_actions_load(skill_id, &path);
+
+        let actions = some_call_to_get_the_handle(actions);
 
         LearnableSkill {
             skill_id,

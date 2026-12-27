@@ -132,7 +132,7 @@ pub struct Layer<Graphics>
 where
     Graphics: GraphicsBackend,
 {
-    textures: Vec<Graphics::TextureHandle>,
+    textures: Vec<Graphics::Texture>,
     indices: Vec<Option<usize>>,
     frames: Vec<Frame<Graphics>>,
 }
@@ -141,7 +141,7 @@ impl<Graphics> Layer<Graphics>
 where
     Graphics: GraphicsBackend,
 {
-    pub fn new(textures: Vec<Graphics::TextureHandle>, indices: Vec<Option<usize>>, frames: Vec<Frame<Graphics>>) -> Self {
+    pub fn new(textures: Vec<Graphics::Texture>, indices: Vec<Option<usize>>, frames: Vec<Frame<Graphics>>) -> Self {
         Self { textures, indices, frames }
     }
 }

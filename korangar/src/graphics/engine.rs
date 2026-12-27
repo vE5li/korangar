@@ -56,7 +56,7 @@ pub struct GraphicsEngineDescriptor<Foochive> {
 /// Set 2: Dispatcher / Drawer Bindings (For example indirection buffers)
 ///
 /// Set 3: Resource Bindings (for example a texture group of a map)
-pub struct GraphicsEngine<Foochive> {
+pub struct WgpuGraphicsEngine<Foochive> {
     capabilities: Capabilities,
     frame_pacer: FramePacer,
     cpu_stage: FrameStage<Instant>,
@@ -127,11 +127,11 @@ struct EngineContext {
     picker_marker_drawer: PickerMarkerDrawer,
 }
 
-impl<Foochive> GraphicsEngine<Foochive>
+impl<Foochive> WgpuGraphicsEngine<Foochive>
 where
     Foochive: FoochiveTrait<Texture = Texture>,
 {
-    pub fn initialize(descriptor: GraphicsEngineDescriptor<Foochive>) -> GraphicsEngine<Foochive> {
+    pub fn initialize(descriptor: GraphicsEngineDescriptor<Foochive>) -> WgpuGraphicsEngine<Foochive> {
         let staging_belt = StagingBelt::new(descriptor.device.clone(), 1048576); // 1 MiB
         let mut frame_pacer = FramePacer::new(60.0);
         let cpu_stage = frame_pacer.create_frame_stage(Instant::now());

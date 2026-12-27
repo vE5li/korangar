@@ -437,9 +437,7 @@ impl InterfaceRenderer {
     pub fn render_trash_can(&self, position: ScreenPosition, size: ScreenSize, clip: ScreenClip, color: Color) {
         self.render_sdf(self.trash_can_texture.clone(), position, size, clip, color);
     }
-}
 
-impl SpriteRenderer for InterfaceRenderer {
     fn render_sprite(
         &self,
         texture: TextureHandle,
@@ -579,8 +577,8 @@ impl SpriteRenderer for InterfaceRenderer {
 /// These are not used outside this module but are exposed through
 /// [`CustomInstruction`]. Thus we explicitly allow a private interface.
 #[allow(private_interfaces)]
-struct TextureInstruction {
-    texture: TextureHandle,
+struct TextureInstruction<'a> {
+    texture: &'a TextureHandle,
     clip_id: ClipId,
     area: Area,
     color: Color,
@@ -701,14 +699,14 @@ impl RenderLayer<ClientState> for InterfaceRenderer {
 /// seamless by mirroring its API.
 pub trait LayoutExt<'a> {
     /// Add an instruction to render a texture.
-    fn add_texture(&mut self, area: Area, texture: Arc<Texture>, color: Color, smooth: bool);
+    fn add_texture(&mut self, area: Area, texture: &'a TextureHandle, color: Color, smooth: bool);
 
     /// Add an instruction to render a sprite.
     fn add_sprite(
         &mut self,
         area: Area,
         actions: &'a Actions,
-        sprite: &'a Sprite,
+        sprite: &'a SpriteHandle,
         animation_state: &'a SpriteAnimationState,
         color: Color,
         scale: f32,
@@ -716,7 +714,7 @@ pub trait LayoutExt<'a> {
 }
 
 impl<'a> LayoutExt<'a> for WindowLayout<'a, ClientState> {
-    fn add_texture(&mut self, area: Area, texture: TextureHandle, color: Color, smooth: bool) {
+    fn add_texture(&mut self, area: Area, texture: &'a TextureHandle, color: Color, smooth: bool) {
         let clip_id = self.get_active_clip_id();
         let area = self.scale_area(area);
 

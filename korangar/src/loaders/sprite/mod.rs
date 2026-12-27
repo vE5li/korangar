@@ -33,7 +33,7 @@ where
 {
     pub palette_size: usize,
     #[hidden_element]
-    pub textures: Vec<Graphics::TextureHandle>,
+    pub textures: Vec<Graphics::Texture>,
     #[cfg(feature = "debug")]
     sprite_data: SpriteData,
 }

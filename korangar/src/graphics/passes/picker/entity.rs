@@ -222,7 +222,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for PickerEntityDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
         self.instance_data.clear();
         self.draw_count = 0;
 

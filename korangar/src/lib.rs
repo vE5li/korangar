@@ -343,27 +343,36 @@ pub mod korangar_graphics {
     use std::sync::Arc;
 
     use bytemuck::Pod;
-    use wgpu::{Device, Queue};
+    use wgpu::{Device, Queue, SurfaceTexture};
 
     use crate::TextureHandle;
     use crate::graphics::*;
     use crate::renderer::{EffectRenderer, GameInterfaceRenderer, InterfaceRenderer};
 
     pub trait GraphicsBackend {
-        type TextureHandle;
-        type TextureSet;
-        type Buffer<T>;
+        type Texture: Clone;
+        type TextureSet: Clone;
+        type Buffer<T>: Clone;
+
+        type Frame;
 
         fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T>;
 
         fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32>;
+
+        fn wait_for_next_frame(&mut self) -> Option<Self::Frame>;
+
+        fn render_next_frame(&mut self, frame: Self::Frame, render_instruction: RenderInstruction<Self>);
     }
 
+    pub struct TestGraphicsFoo;
+
     // FIX: Move to test crate.
-    pub trait TestGraphicsFoo {
+    impl GraphicsBackend for TestGraphicsFoo {
+        type Buffer<T> = PhantomData<T>;
+        type Frame = ();
         type Texture = ();
         type TextureSet = ();
-        type Buffer<T> = PhantomData<T>;
 
         fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T> {
             Self::Buffer
@@ -372,58 +381,55 @@ pub mod korangar_graphics {
         fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32> {
             Self::Buffer
         }
+
+        fn wait_for_next_frame(&mut self) -> Option<Self::Frame> {
+            Some(())
+        }
+
+        fn render_next_frame(&mut self, _frame: Self::Frame, _render_instruction: RenderInstruction<Self>);
     }
 
     pub struct KorangarGraphicsBackend {
-        device: &Device,
-        queue: &Queue,
+        device: Device,
+        queue: Queue,
     }
 
     impl GraphicsBackend for KorangarGraphicsBackend {
-        type Buffer<T> = crate::graphics::Buffer<T>;
-        type TextureHandle = Arc<Texture>;
-        type TextureSet = TextureSet;
+        type Buffer<T> = Arc<crate::graphics::Buffer<T>>;
+        type Frame = SurfaceTexture;
+        type Texture = Arc<Texture>;
+        type TextureSet = Arc<TextureSet>;
 
         fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T> {
-            Self::Buffer::with_data(
+            Arc::new(Self::Buffer::with_data(
                 &self.device,
                 &self.queue,
                 format!("{resource} {label}"),
                 BufferUsages::COPY_DST | BufferUsages::VERTEX,
                 vertices,
-            )
+            ))
         }
 
         fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32> {
-            Self::Buffer::with_data(
+            Arc::new(Self::Buffer::with_data(
                 &self.device,
                 &self.queue,
                 format!("{resource} {label}"),
                 BufferUsages::COPY_DST | BufferUsages::INDEX,
                 indices,
-            )
-        }
-    }
-
-    /// Used so we can put a Sprite<GraphicsBackendAdapter> into the
-    /// [`ClientState`].
-    ///
-    /// This adapter decouples the backend from the state and makes it
-    /// non-generic at the cost of a handle lookup when rendering the
-    /// texture.
-    pub struct GraphicsBackendAdapter;
-
-    impl GraphicsBackend for GraphicsBackendAdapter {
-        type Buffer<T> = PhantomData<T>;
-        type TextureHandle = TextureHandle;
-        type TextureSet = TextureSetHandle;
-
-        fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T> {
-            unimplemented!()
+            ))
         }
 
-        fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32> {
-            unimplemented!()
+        fn wait_for_next_frame(&mut self) -> Option<Self::Frame> {
+            // FIX: Call this on the graphics engine. Perhaps this entire function should be
+            // a separate trait from the GraphicsBackend?
+            todo!();
+        }
+
+        fn render_next_frame(&mut self, frame: Self::Frame, render_instruction: RenderInstruction<Self>) {
+            // FIX: Call this on the graphics engine. Perhaps this entire function should be
+            // a separate trait from the GraphicsBackend?
+            todo!();
         }
     }
 }
@@ -434,12 +440,14 @@ pub struct TextureHandle(usize);
 /// Indirection for keeping the ClientState non-generic.
 pub struct SpriteHandle(usize);
 
+// TODO: Maybe this component is entirely useless and we should just save a type
+// erased pointer to the resource in the handle.
 pub struct RenderResourceTable<Graphics>
 where
     Graphics: GraphicsBackend,
 {
     // FIX: Obviously this needs a better way to look up.
-    textures: Vec<Graphics::TextureHandle>,
+    textures: Vec<Graphics::Texture>,
 }
 
 impl<Graphics> RenderResourceTable<Graphics>
@@ -447,7 +455,7 @@ where
     Graphics: GraphicsBackend,
 {
     // TODO: Rename lookup.
-    pub fn get_texture(&self, lookup: TextureLookup) -> Graphics::TextureHandle {
+    pub fn get_texture(&self, lookup: &TextureHandle) -> Graphics::Texture {
         todo!()
     }
 
@@ -544,7 +552,8 @@ where
     audio_engine: Arc<AudioEngine<GameFileLoader>>,
     active_interface_settings: InterfaceSettings,
     active_graphics_settings: GraphicsSettings,
-    graphics_engine: GraphicsEngine<Foochive>,
+    // FIX: This should be a generic instead of GraphicsEngine hardcoded. That way we can abstract over
+    graphics_engine: WgpuGraphicsEngine<Foochive>,
     queue: Queue,
     #[cfg(feature = "debug")]
     device: Device,
@@ -559,7 +568,7 @@ where
 impl<Graphics, Foochive, Hooks> Client<Graphics, Foochive, Hooks>
 where
     Graphics: GraphicsBackend,
-    Foochive: FoochiveTrait<Texture = Graphics::TextureHandle>,
+    Foochive: FoochiveTrait<Texture = Graphics::Texture>,
     Hooks: ClientHooks,
 {
     pub fn init(sync_cache: bool, hooks: Hooks) -> Option<Self> {
@@ -716,7 +725,7 @@ where
         });
 
         time_phase!("create graphics engine", {
-            let graphics_engine = GraphicsEngine::initialize(GraphicsEngineDescriptor {
+            let graphics_engine = WgpuGraphicsEngine::initialize(GraphicsEngineDescriptor {
                 capabilities,
                 adapter,
                 instance,
@@ -3655,6 +3664,8 @@ where
         };
 
         if let Some(frame) = maybe_frame {
+            // FIX: This is where we get back to being generic! -> Everything up to this
+            // point can be generic over <Graphics>.
             self.graphics_engine.render_next_frame(frame, render_instruction);
         }
 
@@ -3665,7 +3676,7 @@ where
 impl<Graphics, Foochive, Hooks> ApplicationHandler for Client<Graphics, Foochive, Hooks>
 where
     Graphics: GraphicsBackend,
-    Foochive: FoochiveTrait<Texture = Graphics::TextureHandle>,
+    Foochive: FoochiveTrait<Texture = Graphics::Texture>,
     Hooks: ClientHooks,
 {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -3816,8 +3827,11 @@ where
 
 /// Bundles all the borrows needed by the per-frame rendering pipeline so that
 /// they can be passed as a single `self` argument.
-struct MapRenderContext<'a, 'm: 'a> {
-    map: &'m Map,
+struct MapRenderContext<'a, 'm: 'a, Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    map: &'m Map<Graphics>,
     current_camera: &'a (dyn Camera + Send + Sync),
     point_light_set: &'a PointLightSet<'a>,
     client_state: &'a State<ClientState>,
@@ -3837,37 +3851,37 @@ struct MapRenderContext<'a, 'm: 'a> {
     #[cfg(feature = "debug")]
     hovered_marker_identifier: Option<MarkerIdentifier>,
     #[cfg(feature = "debug")]
-    pathing_texture_set: &'a Arc<TextureSet>,
+    pathing_texture_set: &'a Graphics::TextureSet,
     #[cfg(feature = "debug")]
-    tile_texture_set: &'a Arc<TextureSet>,
+    tile_texture_set: &'a Graphics::TextureSet,
     #[cfg(feature = "debug")]
     player_camera: &'a PlayerCamera,
     #[cfg(feature = "debug")]
     start_camera: &'a StartCamera,
 
     // Mutable rendering state
-    model_batches: &'a mut Vec<ModelBatch>,
+    model_batches: &'a mut Vec<ModelBatch<Graphics>>,
     model_instructions: &'a mut Vec<ModelInstruction>,
-    entity_instructions: &'a mut Vec<EntityInstruction>,
+    entity_instructions: &'a mut Vec<EntityInstruction<Graphics>>,
     directional_shadow_camera: &'a mut DirectionalShadowCamera,
-    directional_shadow_model_batches: &'a mut [Vec<ModelBatch>; PARTITION_COUNT],
+    directional_shadow_model_batches: &'a mut [Vec<ModelBatch<Graphics>>; PARTITION_COUNT],
     directional_shadow_model_instructions: &'a mut Vec<ModelInstruction>,
-    directional_shadow_entity_instructions: &'a mut [Vec<EntityInstruction>; PARTITION_COUNT],
+    directional_shadow_entity_instructions: &'a mut [Vec<EntityInstruction<Graphics>>; PARTITION_COUNT],
     point_shadow_camera: &'a mut PointShadowCamera,
     point_shadow_model_instructions: &'a mut Vec<ModelInstruction>,
-    point_shadow_entity_instructions: &'a mut Vec<EntityInstruction>,
-    point_light_with_shadow_instructions: &'a mut Vec<PointLightWithShadowInstruction>,
+    point_shadow_entity_instructions: &'a mut Vec<EntityInstruction<Graphics>>,
+    point_light_with_shadow_instructions: &'a mut Vec<PointLightWithShadowInstruction<Graphics>>,
     point_light_instructions: &'a mut Vec<PointLightInstruction>,
     directional_shadow_object_set_buffer: &'a mut ResourceSetBuffer<ObjectKey>,
     point_shadow_object_set_buffer: &'a mut ResourceSetBuffer<ObjectKey>,
     deferred_object_set_buffer: &'a mut ResourceSetBuffer<ObjectKey>,
     indicator_instruction: &'a mut Option<IndicatorInstruction>,
-    water_instruction: &'a mut Option<WaterInstruction<'m>>,
-    particle_holder: &'a mut ParticleHolder,
-    effect_holder: &'a mut EffectHolder,
-    effect_renderer: &'a mut EffectRenderer,
-    bottom_interface_renderer: &'a GameInterfaceRenderer,
-    middle_interface_renderer: &'a mut GameInterfaceRenderer,
+    water_instruction: &'a mut Option<WaterInstruction<'m, Graphics>>,
+    particle_holder: &'a mut ParticleHolder<Graphics>,
+    effect_holder: &'a mut EffectHolder<Graphics>,
+    effect_renderer: &'a mut EffectRenderer<Graphics>,
+    bottom_interface_renderer: &'a GameInterfaceRenderer<Graphics>,
+    middle_interface_renderer: &'a mut GameInterfaceRenderer<Graphics>,
     #[cfg(feature = "debug")]
     aabb_instructions: &'a mut Vec<DebugAabbInstruction>,
     #[cfg(feature = "debug")]
@@ -3880,7 +3894,10 @@ struct MapRenderContext<'a, 'm: 'a> {
     debug_marker_renderer: &'a mut DebugMarkerRenderer,
 }
 
-impl<'a, 'm: 'a> MapRenderContext<'a, 'm> {
+impl<'a, 'm: 'a, Graphics> MapRenderContext<'a, 'm, Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     #[inline(always)]
     #[cfg(feature = "debug")]
     #[korangar_debug::profile]

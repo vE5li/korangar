@@ -195,7 +195,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAtt
 }
 
 impl Prepare for WaterWaveDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
         if let Some(instruction) = instructions.water.as_ref()
             && instruction.water_index_buffer.count() != 0
         {

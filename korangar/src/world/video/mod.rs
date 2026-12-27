@@ -21,7 +21,7 @@ where
     next_frame_index: usize,
     next_picture: Option<Picture>,
     rgba_data: Vec<u8>,
-    texture: Graphics::TextureHandle,
+    texture: Graphics::Texture,
 }
 
 pub struct VideoFrame {
@@ -33,7 +33,7 @@ impl<Graphics> Video<Graphics>
 where
     Graphics: GraphicsBackend,
 {
-    pub fn new(width: u32, height: u32, timescale: f64, frames: Vec<VideoFrame>, texture: Graphics::TextureHandle) -> Self {
+    pub fn new(width: u32, height: u32, timescale: f64, frames: Vec<VideoFrame>, texture: Graphics::Texture) -> Self {
         Self {
             width,
             height,
@@ -147,7 +147,7 @@ where
         );
     }
 
-    pub fn get_texture(&self) -> &Graphics::TextureHandle {
+    pub fn get_texture(&self) -> &Graphics::Texture {
         &self.texture
     }
 }

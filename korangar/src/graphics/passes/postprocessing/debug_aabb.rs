@@ -1,4 +1,5 @@
 use std::num::NonZeroU64;
+use crate::korangar_graphics::KorangarGraphicsBackend;
 
 use bytemuck::{Pod, Zeroable};
 use cgmath::Point3;
@@ -173,7 +174,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for DebugAabbDrawer {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
         self.draw_count = instructions.aabb.len();
 
         if self.draw_count == 0 {

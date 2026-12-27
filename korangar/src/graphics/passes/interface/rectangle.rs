@@ -12,6 +12,7 @@ use wgpu::{
     ShaderStages, TextureSampleType, TextureView, TextureViewDimension, VertexState,
 };
 
+use crate::RenderResourceTable;
 use crate::graphics::passes::{
     BindGroupCount, ColorAttachmentCount, DepthAttachmentCount, Drawer, InterfaceRenderPassContext, RenderPassContext,
 };
@@ -52,6 +53,9 @@ pub(crate) struct InterfaceRectangleDrawer {
     instance_data: Vec<InstanceData>,
     bump: Bump,
     lookup: HashMap<u64, i32>,
+    // TODO: This makes me think that the RenderResourceTable shouldn't have a generic at all and
+    // only exist for the WGPU graphics backend.
+    render_resource_table: RenderResourceTable<KorangarGraphicsBackend>,
 }
 
 impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttachmentCount::None }> for InterfaceRectangleDrawer {
@@ -195,6 +199,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
             instance_data: Vec::default(),
             bump: Bump::default(),
             lookup: HashMap::default(),
+            render_resource_table: todo!(),
         }
     }
 
@@ -232,7 +237,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for InterfaceRectangleDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
         self.draw_count = instructions.interface.len();
 
         if self.draw_count == 0 {
@@ -289,6 +294,8 @@ impl Prepare for InterfaceRectangleDrawer {
                         let rectangle_type = if *smooth { 1 } else { 2 };
 
                         let mut texture_index = texture_views.len() as i32;
+
+                        let texture = self.render_resource_table.get_texture(texture);
                         let id = texture.get_id();
                         let potential_index = self.lookup.get(&id);
 
@@ -323,6 +330,8 @@ impl Prepare for InterfaceRectangleDrawer {
                         texture,
                     } => {
                         let mut texture_index = texture_views.len() as i32;
+
+                        let texture = self.render_resource_table.get_texture(texture);
                         let id = texture.get_id();
                         let potential_index = self.lookup.get(&id);
 

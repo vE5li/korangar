@@ -13,7 +13,7 @@ use crate::world::WaterPlane;
 pub fn generate_water_plane<Graphics: GraphicsBackend>(
     graphics: &Graphics,
     resource_file: &str,
-    texture_loader: &TextureLoader,
+    texture_loader: &TextureLoader<Graphics>,
     ground_data: &GroundData,
     water_settings: Option<&WaterSettings>,
 ) -> Option<WaterPlane<Graphics>> {

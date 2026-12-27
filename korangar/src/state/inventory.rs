@@ -27,14 +27,14 @@ impl<Graphics> Inventory<Graphics>
 where
     Graphics: GraphicsBackend,
 {
-    pub fn fill<Foochive: FoochiveTrait>(&mut self, async_loader: &AsyncLoader<Foochive>, items: Vec<InventoryItem<NoMetadata>>) {
+    pub fn fill<Foochive: FoochiveTrait>(&mut self, async_loader: &AsyncLoader<Graphics, Foochive>, items: Vec<InventoryItem<NoMetadata>>) {
         self.items = items
             .into_iter()
             .map(|item| async_loader.request_inventory_item_metadata_load(item))
             .collect();
     }
 
-    pub fn add_item<Foochive: FoochiveTrait>(&mut self, async_loader: &AsyncLoader<Foochive>, item: InventoryItem<NoMetadata>) {
+    pub fn add_item<Foochive: FoochiveTrait>(&mut self, async_loader: &AsyncLoader<Graphics, Foochive>, item: InventoryItem<NoMetadata>) {
         if let Some(found_item) = self.items.iter_mut().find(|inventory_item| inventory_item.index == item.index) {
             let InventoryItemDetails::Regular { amount, .. } = &mut found_item.details else {
                 panic!();
@@ -52,7 +52,7 @@ where
         }
     }
 
-    pub fn update_item_sprite(&mut self, item_id: ItemId, texture: Graphics::TextureHandle) {
+    pub fn update_item_sprite(&mut self, item_id: ItemId, texture: Graphics::Texture) {
         self.items.iter_mut().filter(|item| item.item_id == item_id).for_each(|item| {
             item.metadata.texture = Some(texture.clone());
         });

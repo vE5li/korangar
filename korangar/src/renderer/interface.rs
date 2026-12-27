@@ -11,25 +11,29 @@ use korangar_interface::layout::{ClipId, Icon, WindowLayout};
 use crate::graphics::{
     Color, CornerDiameter, InterfaceRectangleInstruction, ScreenClip, ScreenPosition, ScreenSize, ShadowPadding, Texture,
 };
+use crate::korangar_graphics::GraphicsBackend;
 use crate::loaders::{FontLoader, FontSize, GLYPH_PADDING, GlyphInstruction, ImageType, OverflowBehavior, Sprite, TextureLoader};
 use crate::renderer::SpriteRenderer;
 use crate::state::ClientState;
 use crate::world::{Actions, SpriteAnimationState};
+use crate::{SpriteHandle, TextureHandle};
 
 /// Renders the interface provided by [`korangar_interface`].
+///
+/// Is *not* generic over the graphics backend and instead uses
 pub struct InterfaceRenderer {
     instructions: RefCell<Vec<InterfaceRectangleInstruction>>,
     glyphs: RefCell<Vec<GlyphInstruction>>,
     font_loader: Arc<FontLoader>,
-    filled_box_texture: Arc<Texture>,
-    unfilled_box_texture: Arc<Texture>,
-    arrow_left_texture: Arc<Texture>,
-    arrow_right_texture: Arc<Texture>,
-    expanded_arrow_texture: Arc<Texture>,
-    collapsed_arrow_texture: Arc<Texture>,
-    eye_open_texture: Arc<Texture>,
-    eye_closed_texture: Arc<Texture>,
-    trash_can_texture: Arc<Texture>,
+    filled_box_texture: TextureHandle,
+    unfilled_box_texture: TextureHandle,
+    arrow_left_texture: TextureHandle,
+    arrow_right_texture: TextureHandle,
+    expanded_arrow_texture: TextureHandle,
+    collapsed_arrow_texture: TextureHandle,
+    eye_open_texture: TextureHandle,
+    eye_closed_texture: TextureHandle,
+    trash_can_texture: TextureHandle,
     window_size: ScreenSize,
     interface_size: ScreenSize,
     high_quality_interface: bool,
@@ -438,7 +442,7 @@ impl InterfaceRenderer {
 impl SpriteRenderer for InterfaceRenderer {
     fn render_sprite(
         &self,
-        texture: Arc<Texture>,
+        texture: TextureHandle,
         position: ScreenPosition,
         size: ScreenSize,
         mut screen_clip: ScreenClip,
@@ -507,7 +511,7 @@ impl SpriteRenderer for InterfaceRenderer {
         });
     }
 
-    fn render_sdf(&self, texture: Arc<Texture>, position: ScreenPosition, size: ScreenSize, mut screen_clip: ScreenClip, color: Color) {
+    fn render_sdf(&self, texture: TextureHandle, position: ScreenPosition, size: ScreenSize, mut screen_clip: ScreenClip, color: Color) {
         // If the SDF is not even within the bounds of the clip, discard it early
         // saving GPU resources.
         if position.left > screen_clip.right
@@ -576,7 +580,7 @@ impl SpriteRenderer for InterfaceRenderer {
 /// [`CustomInstruction`]. Thus we explicitly allow a private interface.
 #[allow(private_interfaces)]
 struct TextureInstruction {
-    texture: Arc<Texture>,
+    texture: TextureHandle,
     clip_id: ClipId,
     area: Area,
     color: Color,
@@ -590,7 +594,7 @@ struct TextureInstruction {
 #[allow(private_interfaces)]
 struct SpriteInstruction<'a> {
     actions: &'a Actions,
-    sprite: &'a Sprite,
+    sprite: &'a SpriteHandle,
     animation_state: &'a SpriteAnimationState,
     clip_id: ClipId,
     area: Area,
@@ -712,7 +716,7 @@ pub trait LayoutExt<'a> {
 }
 
 impl<'a> LayoutExt<'a> for WindowLayout<'a, ClientState> {
-    fn add_texture(&mut self, area: Area, texture: Arc<Texture>, color: Color, smooth: bool) {
+    fn add_texture(&mut self, area: Area, texture: TextureHandle, color: Color, smooth: bool) {
         let clip_id = self.get_active_clip_id();
         let area = self.scale_area(area);
 
@@ -729,7 +733,7 @@ impl<'a> LayoutExt<'a> for WindowLayout<'a, ClientState> {
         &mut self,
         area: Area,
         actions: &'a Actions,
-        sprite: &'a Sprite,
+        sprite: &'a SpriteHandle,
         animation_state: &'a SpriteAnimationState,
         color: Color,
         scale: f32,

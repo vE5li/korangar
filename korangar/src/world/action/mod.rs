@@ -11,6 +11,7 @@ use ragnarok_packets::ClientTick;
 use rust_state::RustState;
 
 use crate::graphics::{Color, ScreenClip, ScreenPosition, ScreenSize};
+use crate::korangar_graphics::GraphicsBackend;
 use crate::loaders::Sprite;
 use crate::renderer::SpriteRenderer;
 use crate::state::ClientState;
@@ -69,10 +70,10 @@ pub struct Actions {
 
 impl Actions {
     #[allow(clippy::too_many_arguments)]
-    pub fn render_sprite(
+    pub fn render_sprite<Graphics: GraphicsBackend>(
         &self,
-        renderer: &impl SpriteRenderer,
-        sprite: &Sprite,
+        renderer: &impl SpriteRenderer<Graphics>,
+        sprite: &Sprite<Graphics>,
         animation_state: &SpriteAnimationState,
         position: ScreenPosition,
         camera_direction: usize,
@@ -93,10 +94,10 @@ impl Actions {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn render_sprite_frame(
+    pub fn render_sprite_frame<Graphics: GraphicsBackend>(
         &self,
-        renderer: &impl SpriteRenderer,
-        sprite: &Sprite,
+        renderer: &impl SpriteRenderer<Graphics>,
+        sprite: &Sprite<Graphics>,
         action_index: usize,
         frame_index: usize,
         position: ScreenPosition,

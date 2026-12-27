@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 use cgmath::{Point3, Vector3};
@@ -9,22 +10,26 @@ use ragnarok_packets::{EntityId, QuestColor, QuestEffectPacket};
 use rand_aes::tls::rand_f32;
 
 use crate::graphics::{Color, ScreenClip, ScreenPosition, ScreenSize, Texture};
+use crate::korangar_graphics::GraphicsBackend;
 use crate::loaders::{FontSize, ImageType, Scaling, Sprite, TextureLoader};
 use crate::renderer::{GameInterfaceRenderer, SpriteRenderer};
 use crate::world::{Actions, Camera};
 use crate::{Entity, Map};
 
-pub trait Particle {
+pub trait Particle<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn update(&mut self, delta_time: f32) -> bool;
 
-    fn render(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, window_size: ScreenSize);
+    fn render(&self, renderer: &GameInterfaceRenderer<Graphics>, camera: &dyn Camera, window_size: ScreenSize);
 }
 
 fn random_velocity() -> f32 {
     rand_f32() * 40.0 - 20.0
 }
 
-pub struct DamageNumber {
+pub struct DamageNumber<Graphics> {
     position: Point3<f32>,
     damage_amount: String,
     velocity_y: f32,
@@ -32,9 +37,10 @@ pub struct DamageNumber {
     velocity_z: f32,
     timer: f32,
     is_critical: bool,
+    _graphics: PhantomData<Graphics>,
 }
 
-impl DamageNumber {
+impl<Graphics> DamageNumber<Graphics> {
     pub fn new(position: Point3<f32>, damage_amount: String, is_critical: bool) -> Self {
         Self {
             position,
@@ -44,11 +50,15 @@ impl DamageNumber {
             velocity_z: random_velocity(),
             timer: 0.6,
             is_critical,
+            _graphics: PhantomData,
         }
     }
 }
 
-impl Particle for DamageNumber {
+impl<Graphics> Particle<Graphics> for DamageNumber<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn update(&mut self, delta_time: f32) -> bool {
         self.velocity_y -= 200.0 * delta_time;
 
@@ -60,7 +70,7 @@ impl Particle for DamageNumber {
         self.timer > 0.0
     }
 
-    fn render(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, window_size: ScreenSize) {
+    fn render(&self, renderer: &GameInterfaceRenderer<Graphics>, camera: &dyn Camera, window_size: ScreenSize) {
         let clip_space_position = camera.view_projection_matrix() * self.position.to_homogeneous();
         let screen_position = camera.clip_to_screen_space(clip_space_position);
         let final_position = ScreenPosition {
@@ -77,18 +87,26 @@ impl Particle for DamageNumber {
     }
 }
 
-pub struct Miss {
+pub struct Miss<Graphics> {
     position: Point3<f32>,
     timer: f32,
+    _graphics: PhantomData<Graphics>,
 }
 
-impl Miss {
+impl<Graphics> Miss<Graphics> {
     pub fn new(position: Point3<f32>) -> Self {
-        Self { position, timer: 0.6 }
+        Self {
+            position,
+            timer: 0.6,
+            _graphics: PhantomData,
+        }
     }
 }
 
-impl Particle for Miss {
+impl<Graphics> Particle<Graphics> for Miss<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn update(&mut self, delta_time: f32) -> bool {
         self.position.y += (self.timer - 0.1).max(0.0) * 70.0 * delta_time;
 
@@ -96,7 +114,7 @@ impl Particle for Miss {
         self.timer > 0.0
     }
 
-    fn render(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, window_size: ScreenSize) {
+    fn render(&self, renderer: &GameInterfaceRenderer<Graphics>, camera: &dyn Camera, window_size: ScreenSize) {
         let clip_space_position = camera.view_projection_matrix() * self.position.to_homogeneous();
         let screen_position = camera.clip_to_screen_space(clip_space_position);
         let final_position = ScreenPosition {
@@ -109,25 +127,30 @@ impl Particle for Miss {
     }
 }
 
-pub struct HealNumber {
+pub struct HealNumber<Graphics> {
     position: Point3<f32>,
     heal_amount: String,
     velocity_y: f32,
     timer: f32,
+    _graphics: PhantomData<Graphics>,
 }
 
-impl HealNumber {
+impl<Graphics> HealNumber<Graphics> {
     pub fn new(position: Point3<f32>, heal_amount: String) -> Self {
         Self {
             position,
             heal_amount,
             velocity_y: 50.0,
             timer: 1.0,
+            _graphics: PhantomData,
         }
     }
 }
 
-impl Particle for HealNumber {
+impl<Graphics> Particle<Graphics> for HealNumber<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn update(&mut self, delta_time: f32) -> bool {
         self.velocity_y -= 50.0 * delta_time;
 
@@ -137,7 +160,7 @@ impl Particle for HealNumber {
         self.timer > 0.0
     }
 
-    fn render(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, window_size: ScreenSize) {
+    fn render(&self, renderer: &GameInterfaceRenderer<Graphics>, camera: &dyn Camera, window_size: ScreenSize) {
         let clip_space_position = camera.view_projection_matrix() * self.position.to_homogeneous();
         let screen_position = camera.clip_to_screen_space(clip_space_position);
         let final_position = ScreenPosition {
@@ -151,19 +174,25 @@ impl Particle for HealNumber {
 
 /// An emotion played above an entity, rendered from the animation frames of
 /// `emotion.act`. Despawns after playing through the animation once.
-pub struct Emote {
+pub struct Emote<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     position: Point3<f32>,
-    sprite: Arc<Sprite>,
+    sprite: Arc<Sprite<Graphics>>,
     actions: Arc<Actions>,
     emotion_id: usize,
     timer: f32,
 }
 
-impl Emote {
+impl<Graphics> Emote<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     /// Offset above the entity position so the emote hovers over the head.
     const POSITION_OFFSET: Vector3<f32> = Vector3::new(0.0, 30.0, 0.0);
 
-    pub fn new(entity_position: Point3<f32>, sprite: Arc<Sprite>, actions: Arc<Actions>, emotion_id: usize) -> Self {
+    pub fn new(entity_position: Point3<f32>, sprite: Arc<Sprite<Graphics>>, actions: Arc<Actions>, emotion_id: usize) -> Self {
         Self {
             position: entity_position + Self::POSITION_OFFSET,
             sprite,
@@ -186,13 +215,16 @@ impl Emote {
     }
 }
 
-impl Particle for Emote {
+impl<Graphics> Particle<Graphics> for Emote<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn update(&mut self, delta_time: f32) -> bool {
         self.timer += delta_time * 1000.0;
         self.timer < self.frame_count() as f32 * self.frame_time()
     }
 
-    fn render(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, window_size: ScreenSize) {
+    fn render(&self, renderer: &GameInterfaceRenderer<Graphics>, camera: &dyn Camera, window_size: ScreenSize) {
         let clip_space_position = camera.view_projection_matrix() * self.position.to_homogeneous();
         let screen_position = camera.clip_to_screen_space(clip_space_position);
         let final_position = ScreenPosition {
@@ -215,14 +247,20 @@ impl Particle for Emote {
     }
 }
 
-pub struct QuestIcon {
+pub struct QuestIcon<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     position: Point3<f32>,
-    texture: Arc<Texture>,
+    texture: Graphics::TextureHandle,
     color: Color,
 }
 
-impl QuestIcon {
-    pub fn new(texture_loader: &TextureLoader, map: &Map, quest_effect: QuestEffectPacket) -> Option<Self> {
+impl<Graphics> QuestIcon<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    pub fn new(texture_loader: &TextureLoader<Graphics>, map: &Map<Graphics>, quest_effect: QuestEffectPacket) -> Option<Self> {
         // TODO: Use the height of the entity as offset.
         let icon_offset = Vector3::new(0.0, 25.0, 0.0);
         let Some(entity_position) = map.get_world_position(quest_effect.position) else {
@@ -249,7 +287,7 @@ impl QuestIcon {
         Some(Self { position, texture, color })
     }
 
-    fn render(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, window_size: ScreenSize, scaling_factor: f32) {
+    fn render(&self, renderer: &GameInterfaceRenderer<Graphics>, camera: &dyn Camera, window_size: ScreenSize, scaling_factor: f32) {
         let clip_space_position = camera.view_projection_matrix() * self.position.to_homogeneous();
         let screen_position = camera.clip_to_screen_space(clip_space_position);
         let final_position = ScreenPosition {
@@ -269,17 +307,23 @@ impl QuestIcon {
 }
 
 #[derive(Default)]
-pub struct ParticleHolder {
-    particles: Vec<Box<dyn Particle + Send + Sync>>,
+pub struct ParticleHolder<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    particles: Vec<Box<dyn Particle<Graphics> + Send + Sync>>,
     quest_icons: HashMap<EntityId, QuestIcon>,
 }
 
-impl ParticleHolder {
-    pub fn spawn_particle(&mut self, particle: Box<dyn Particle + Send + Sync>) {
+impl<Graphics> ParticleHolder<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    pub fn spawn_particle(&mut self, particle: Box<dyn Particle<Graphics> + Send + Sync>) {
         self.particles.push(particle);
     }
 
-    pub fn add_quest_icon(&mut self, texture_loader: &TextureLoader, map: &Map, quest_effect: QuestEffectPacket) {
+    pub fn add_quest_icon(&mut self, texture_loader: &TextureLoader<Graphics>, map: &Map<Graphics>, quest_effect: QuestEffectPacket) {
         let entity_id = quest_effect.entity_id;
 
         if let Some(quest_icon) = QuestIcon::new(texture_loader, map, quest_effect) {
@@ -304,7 +348,7 @@ impl ParticleHolder {
     #[cfg_attr(feature = "debug", korangar_debug::profile("render particles"))]
     pub fn render(
         &self,
-        renderer: &GameInterfaceRenderer,
+        renderer: &GameInterfaceRenderer<Graphics>,
         camera: &dyn Camera,
         window_size: ScreenSize,
         scaling: Scaling,

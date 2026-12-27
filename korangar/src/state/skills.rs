@@ -100,10 +100,10 @@ pub struct LearnableSkill {
     pub required_for_skills: HashMap<SkillId, SkillLevel>,
     // TODO: Unhide this
     #[hidden_element]
-    pub sprite: Option<Arc<Sprite>>,
+    pub sprite: Option<SpriteLookup>,
     // TODO: Unhide this
     #[hidden_element]
-    pub actions: Option<Arc<Actions>>,
+    pub actions_lookup: Option<ActionsLookup>,
     pub animation_state: SpriteAnimationState,
 }
 

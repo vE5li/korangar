@@ -20,7 +20,7 @@ impl RenderPassContext<{ BindGroupCount::None }, { ColorAttachmentCount::One }, 
 {
     type PassData<'data> = &'data TextureView;
 
-    fn new(_device: &Device, _queue: &Queue, _texture_loader: &TextureLoader, global_context: &GlobalContext) -> Self {
+    fn new(_device: &Device, _queue: &Queue, global_context: &GlobalContext) -> Self {
         Self {
             surface_texture_format: global_context.surface_texture_format,
         }

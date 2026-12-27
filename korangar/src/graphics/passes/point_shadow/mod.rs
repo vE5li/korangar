@@ -65,7 +65,7 @@ impl RenderPassContext<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, {
 {
     type PassData<'data> = PointShadowData;
 
-    fn new(device: &Device, _queue: &Queue, _texture_loader: &TextureLoader, global_context: &GlobalContext) -> Self {
+    fn new(device: &Device, _queue: &Queue, global_context: &GlobalContext) -> Self {
         let point_shadow_texture_format = global_context.point_shadow_map_textures.get_texture_format();
         let point_shadow_translucence_format = global_context.point_shadow_translucence_textures.get_texture_format();
 

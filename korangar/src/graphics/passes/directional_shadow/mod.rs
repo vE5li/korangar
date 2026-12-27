@@ -47,7 +47,7 @@ impl RenderPassContext<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, {
 {
     type PassData<'data> = usize;
 
-    fn new(device: &Device, _queue: &Queue, _texture_loader: &TextureLoader, global_context: &GlobalContext) -> Self {
+    fn new(device: &Device, _queue: &Queue, global_context: &GlobalContext) -> Self {
         let uniforms_buffer = DynamicUniformBuffer::new(device, &format!("{PASS_NAME} uniforms"));
 
         let bind_group = Self::create_bind_group(device, &uniforms_buffer);

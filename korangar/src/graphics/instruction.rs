@@ -9,7 +9,9 @@ use super::color::Color;
 use super::settings::RenderOptions;
 use super::vertices::ModelVertex;
 use super::{Buffer, ShadowDetail, ShadowMethod, SlugFont, Texture, TextureSet, TileVertex, WaterVertex};
+use crate::TextureHandle;
 use crate::graphics::{CornerDiameter, ScreenClip, ScreenPosition, ScreenSize, ShadowPadding};
+use crate::korangar_graphics::GraphicsBackend;
 #[cfg(feature = "debug")]
 use crate::world::MarkerIdentifier;
 
@@ -19,7 +21,7 @@ pub struct RenderInstruction<'a> {
     pub picker_position: ScreenPosition,
     pub uniforms: Uniforms,
     pub indicator: Option<IndicatorInstruction>,
-    pub interface: &'a [InterfaceRectangleInstruction],
+    pub interface: &'a [InterfaceRectangleInstruction<KorangarGraphicsBackend>],
     /// Between 3D world and effects.
     pub bottom_layer_rectangles: &'a [RectangleInstruction],
     /// Between effects and interface.
@@ -30,18 +32,18 @@ pub struct RenderInstruction<'a> {
     pub directional_light_partitions: &'a [DirectionalLightPartitionInstruction],
     pub point_light: &'a [PointLightInstruction],
     pub point_light_with_shadows: &'a [PointLightWithShadowInstruction],
-    pub model_batches: &'a [ModelBatch],
+    pub model_batches: &'a [ModelBatch<KorangarGraphicsBackend>],
     pub models: &'a mut [ModelInstruction],
-    pub entities: &'a mut [EntityInstruction],
-    pub directional_shadow_model_batches: &'a [Vec<ModelBatch>],
+    pub entities: &'a mut [EntityInstruction<KorangarGraphicsBackend>],
+    pub directional_shadow_model_batches: &'a [Vec<ModelBatch<KorangarGraphicsBackend>>],
     pub directional_shadow_models: &'a [ModelInstruction],
-    pub directional_shadow_entities: &'a mut [Vec<EntityInstruction>],
-    pub point_shadow_models: &'a [ModelInstruction],
-    pub point_shadow_entities: &'a mut [EntityInstruction],
-    pub effects: &'a [EffectInstruction],
-    pub water: Option<WaterInstruction<'a>>,
-    pub map_picker_tile_vertex_buffer: Option<&'a Buffer<TileVertex>>,
-    pub map_picker_tile_index_buffer: Option<&'a Buffer<u32>>,
+    pub directional_shadow_entities: &'a mut [Vec<EntityInstruction<KorangarGraphicsBackend>>],
+    pub point_shadow_models: &'a [ModelInstruction<KorangarGraphicsBackend>],
+    pub point_shadow_entities: &'a mut [EntityInstruction<KorangarGraphicsBackend>],
+    pub effects: &'a [EffectInstruction<KorangarGraphicsBackend>],
+    pub water: Option<WaterInstruction<'a, KorangarGraphicsBackend>>,
+    pub map_picker_tile_vertex_buffer: Option<&'a KorangarGraphicsBackend::Buffer<KorangarGraphicsBackend::TileVertex>>,
+    pub map_picker_tile_index_buffer: Option<&'a KorangarGraphicsBackend::Buffer<u32>>,
     pub slug_font: Option<&'a SlugFont>,
     #[cfg(feature = "debug")]
     pub render_options: RenderOptions,
@@ -87,10 +89,14 @@ impl Default for Uniforms {
 }
 
 #[derive(Clone, Debug)]
-pub struct WaterInstruction<'a> {
-    pub water_texture: &'a Texture,
-    pub water_vertex_buffer: &'a Buffer<WaterVertex>,
-    pub water_index_buffer: &'a Buffer<u32>,
+pub struct WaterInstruction<'a, Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    // TODO: Why is this a ref and the others are owned?
+    pub water_texture: &'a Graphics::TextureHandle,
+    pub water_vertex_buffer: &'a Graphics::Buffer<WaterVertex>,
+    pub water_index_buffer: &'a Graphics::Buffer<u32>,
     pub texture_repeat: f32,
     pub waveform_phase_shift: f32,
     pub waveform_amplitude: f32,
@@ -150,15 +156,18 @@ pub struct PointLightInstruction {
 /// Right now point light can't cast shadows of models that are not part of
 /// the map (like the debug models).
 #[derive(Clone, Debug)]
-pub struct PointLightWithShadowInstruction {
+pub struct PointLightWithShadowInstruction<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub view_projection_matrices: [Matrix4<f32>; 6],
     pub view_matrices: [Matrix4<f32>; 6],
     pub position: Point3<f32>,
     pub color: Color,
     pub range: f32,
-    pub model_texture_set: Arc<TextureSet>,
-    pub model_vertex_buffer: Arc<Buffer<ModelVertex>>,
-    pub model_index_buffer: Arc<Buffer<u32>>,
+    pub model_texture_set: Arc<Graphics::TextureSet>,
+    pub model_vertex_buffer: Arc<Graphics::Buffer<ModelVertex>>,
+    pub model_index_buffer: Arc<Graphics::Buffer<u32>>,
     /// Start point inside the point_shadow_entities.
     pub entity_offset: [usize; 6],
     /// Model count inside the point_shadow_entities.
@@ -170,7 +179,10 @@ pub struct PointLightWithShadowInstruction {
 }
 
 #[derive(Clone, Debug)]
-pub enum RectangleInstruction {
+pub enum RectangleInstruction<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     Solid {
         screen_position: ScreenPosition,
         screen_size: ScreenSize,
@@ -183,7 +195,7 @@ pub enum RectangleInstruction {
         texture_position: Vector2<f32>,
         texture_size: Vector2<f32>,
         linear_filtering: bool,
-        texture: Arc<Texture>,
+        texture: Graphics::TextureHandle,
     },
     Sdf {
         screen_position: ScreenPosition,
@@ -191,7 +203,7 @@ pub enum RectangleInstruction {
         color: Color,
         texture_position: Vector2<f32>,
         texture_size: Vector2<f32>,
-        texture: Arc<Texture>,
+        texture: Graphics::TextureHandle,
     },
     Text {
         screen_position: ScreenPosition,
@@ -203,8 +215,11 @@ pub enum RectangleInstruction {
     },
 }
 
+/// Is not generic over the graphics backend so that the interface renderer can be non-generic.
+/// Instead we keep [`TextureHandle`]s.
 #[derive(Clone, Debug)]
-pub enum InterfaceRectangleInstruction {
+pub enum InterfaceRectangleInstruction
+{
     Solid {
         screen_position: ScreenPosition,
         screen_size: ScreenSize,
@@ -220,7 +235,7 @@ pub enum InterfaceRectangleInstruction {
         screen_clip: ScreenClip,
         color: Color,
         corner_diameter: CornerDiameter,
-        texture: Arc<Texture>,
+        texture: TextureHandle,
         smooth: bool,
     },
     Sdf {
@@ -229,7 +244,7 @@ pub enum InterfaceRectangleInstruction {
         screen_clip: ScreenClip,
         color: Color,
         corner_diameter: CornerDiameter,
-        texture: Arc<Texture>,
+        texture: TextureHandle,
     },
     Text {
         screen_position: ScreenPosition,
@@ -259,12 +274,15 @@ pub struct IndicatorInstruction {
     pub color: Color,
 }
 
-pub struct ModelBatch {
+pub struct ModelBatch<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub offset: usize,
     pub count: usize,
-    pub texture_set: Arc<TextureSet>,
-    pub vertex_buffer: Arc<Buffer<ModelVertex>>,
-    pub index_buffer: Arc<Buffer<u32>>,
+    pub texture_set: Arc<Graphics::TextureSet>,
+    pub vertex_buffer: Arc<Graphics::Buffer<ModelVertex>>,
+    pub index_buffer: Arc<Graphics::Buffer<u32>>,
 }
 
 #[derive(Clone, Debug)]
@@ -279,7 +297,10 @@ pub struct ModelInstruction {
 }
 
 #[derive(Clone, Debug)]
-pub struct EntityInstruction {
+pub struct EntityInstruction<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub world: Matrix4<f32>,
     pub frame_part_transform: Matrix4<f32>,
     pub texture_position: Vector2<f32>,
@@ -292,12 +313,15 @@ pub struct EntityInstruction {
     pub mirror: bool,
     pub entity_id: EntityId,
     pub add_to_picker: bool,
-    pub texture: Arc<Texture>,
+    pub texture: Graphics::TextureHandle,
     pub distance: f32,
 }
 
 #[derive(Clone, Debug)]
-pub struct EffectInstruction {
+pub struct EffectInstruction<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub top_left: ScreenPosition,
     pub bottom_left: ScreenPosition,
     pub top_right: ScreenPosition,
@@ -307,9 +331,11 @@ pub struct EffectInstruction {
     pub texture_top_right: Vector2<f32>,
     pub texture_bottom_right: Vector2<f32>,
     pub color: Color,
+    // TODO: This needs to be Graphics::
     pub source_blend_factor: BlendFactor,
+    // TODO: This needs to be Graphics::
     pub destination_blend_factor: BlendFactor,
-    pub texture: Arc<Texture>,
+    pub texture: Graphics::TextureHandle,
 }
 
 #[cfg(feature = "debug")]

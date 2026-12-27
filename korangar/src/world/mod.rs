@@ -34,6 +34,7 @@ pub use self::pathing::*;
 pub use self::sound::*;
 pub use self::video::*;
 use crate::graphics::Texture;
+use crate::korangar_graphics::GraphicsBackend;
 
 pub struct ResourceSetBuffer<K> {
     visible: Vec<K>,
@@ -68,6 +69,7 @@ impl<K> ResourceSet<'_, K> {
 
 #[derive(Debug, Clone)]
 pub struct ResourceMetadata {
-    pub texture: Option<Arc<Texture>>,
+    pub texture_lookup: TextureLookup,
+    // pub texture: Option<Graphics::TextureHandle>,
     pub name: String,
 }

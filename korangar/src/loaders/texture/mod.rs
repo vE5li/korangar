@@ -24,11 +24,12 @@ use super::{
     FALLBACK_BMP_FILE, FALLBACK_JPEG_FILE, FALLBACK_PNG_FILE, FALLBACK_TGA_FILE, VideoLoader, fix_broken_texture_file_endings,
     texture_file_dds_name,
 };
-use crate::SHUTDOWN_SIGNAL;
-use crate::graphics::{BindlessSupport, Capabilities, Lanczos3Drawer, MipMapRenderPassContext, ShaderCompiler, Texture, TextureSet};
+use crate::graphics::{self, BindlessSupport, Capabilities, Lanczos3Drawer, MipMapRenderPassContext, ShaderCompiler, Texture, TextureSet};
+use crate::korangar_graphics::GraphicsBackend;
 use crate::loaders::GameFileLoader;
 use crate::loaders::color::contains_transparent_pixel;
 use crate::world::Video;
+use crate::{FoochiveTrait, SHUTDOWN_SIGNAL};
 
 const MAX_CACHE_COUNT: u32 = 4096;
 const MAX_CACHE_SIZE: usize = 512 << 20;
@@ -39,9 +40,11 @@ pub enum ImageType {
     Sdf,
 }
 
-pub struct TextureLoader {
-    device: Device,
-    queue: Queue,
+pub struct TextureLoader<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    graphics: Graphics,
     game_file_loader: Arc<GameFileLoader>,
     mip_map_render_context: MipMapRenderPassContext,
     lanczos3_drawer: Lanczos3Drawer,
@@ -52,8 +55,12 @@ pub struct TextureLoader {
     max_texture_binding_array_count: u32,
 }
 
-impl TextureLoader {
+impl<Graphics> TextureLoader<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub fn new(
+        graphics: Graphics,
         device: Device,
         queue: Queue,
         shader_compiler: &ShaderCompiler,
@@ -65,8 +72,7 @@ impl TextureLoader {
         let mip_map_render_context = MipMapRenderPassContext::new(&device, &queue);
 
         Self {
-            device,
-            queue,
+            graphics,
             game_file_loader,
             mip_map_render_context,
             lanczos3_drawer,
@@ -767,20 +773,21 @@ fn premultiply_alpha(image_buffer: RgbaImage) -> ImageBuffer<Rgba<u8>, Vec<u8>> 
     RgbaImage::from_raw(width, height, bytes).unwrap()
 }
 
-pub struct TextureSetBuilder {
-    texture_loader: Arc<TextureLoader>,
-    video_loader: Arc<VideoLoader>,
+pub struct TextureSetBuilder<Graphics, Foochive> {
+    foochive: Arc<Foochive>,
     name: String,
     textures: Vec<Arc<Texture>>,
     videos: Vec<Video>,
     lookup: HashMap<String, i32>,
 }
 
-impl TextureSetBuilder {
-    pub fn new(texture_loader: Arc<TextureLoader>, video_loader: Arc<VideoLoader>, name: impl Into<String>) -> Self {
+impl<Foochive> TextureSetBuilder<Foochive>
+where
+    Foochive: FoochiveTrait<Texture = Texture>,
+{
+    pub fn new(foochive: Arc<Foochive>, name: impl Into<String>) -> Self {
         Self {
-            texture_loader,
-            video_loader,
+            foochive,
             name: name.into(),
             textures: Vec::new(),
             videos: Vec::new(),
@@ -789,13 +796,8 @@ impl TextureSetBuilder {
     }
 
     #[cfg(feature = "debug")]
-    pub fn build_from_group(
-        texture_loader: Arc<TextureLoader>,
-        video_loader: Arc<VideoLoader>,
-        name: impl Into<String>,
-        paths: &[&str],
-    ) -> TextureSet {
-        let mut factory = Self::new(texture_loader.clone(), video_loader, name);
+    pub fn build_from_group(foochive: Arc<Foochive>, name: impl Into<String>, paths: &[&str]) -> TextureSet {
+        let mut factory = Self::new(foochive, name);
 
         paths.iter().for_each(|path| {
             let _ = factory.register(path);
@@ -806,10 +808,13 @@ impl TextureSetBuilder {
         set
     }
 
-    pub fn build(self) -> (TextureSet, Vec<Video>) {
+    pub fn build(self) -> (Graphics::TextureSet, Vec<Video<Graphics>>) {
         let set = TextureSet::new(
+            // FIX: Get this differently
             &self.texture_loader.device,
+            // FIX: Get this differently
             self.texture_loader.bindless_support,
+            // FIX: Get this differently
             self.texture_loader.max_texture_binding_array_count,
             &self.name,
             self.textures,
@@ -836,14 +841,17 @@ impl TextureSetBuilder {
 
         let texture;
 
-        match self.video_loader.is_video_file(path) {
+        match self.foochive.is_video_file(path) {
             true => {
-                let video = self.video_loader.load(path);
+                let video = self.foochive.load_video(path);
                 texture = video.get_texture().clone();
                 self.videos.push(video);
             }
             false => {
-                texture = self.texture_loader.get_or_load(path, ImageType::Color).expect("can't load texture");
+                texture = self
+                    .foochive
+                    .get_or_load_texture(path, ImageType::Color)
+                    .expect("can't load texture");
             }
         }
 

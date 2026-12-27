@@ -23,21 +23,22 @@ use super::{
     LimitFramerate, Msaa, PARTITION_COUNT, Partition, Prepare, PresentModeInfo, RENDER_TO_TEXTURE_FORMAT, ScreenSpaceAntiAliasing,
     ShadowResolution, Ssaa, Surface, TextureSamplerType,
 };
-use crate::graphics::ScreenSize;
 use crate::graphics::instruction::RenderInstruction;
 use crate::graphics::passes::*;
 use crate::graphics::shader_compiler::ShaderCompiler;
-use crate::loaders::TextureLoader;
+use crate::graphics::{ScreenSize, Texture};
+use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_loaders::FoochiveTrait;
 use crate::{NUMBER_OF_POINT_LIGHTS_WITH_SHADOWS, init_tls_rand};
 
-pub struct GraphicsEngineDescriptor {
+pub struct GraphicsEngineDescriptor<Foochive> {
     pub capabilities: Capabilities,
     pub instance: Instance,
     pub adapter: Adapter,
     pub device: Device,
     pub queue: Queue,
     pub shader_compiler: ShaderCompiler,
-    pub texture_loader: Arc<TextureLoader>,
+    pub foochive: Arc<Foochive>,
     pub picker_value: Arc<AtomicU64>,
     pub directional_shadow_partitions: Arc<Mutex<[DirectionalShadowPartition; PARTITION_COUNT]>>,
 }
@@ -55,13 +56,13 @@ pub struct GraphicsEngineDescriptor {
 /// Set 2: Dispatcher / Drawer Bindings (For example indirection buffers)
 ///
 /// Set 3: Resource Bindings (for example a texture group of a map)
-pub struct GraphicsEngine {
+pub struct GraphicsEngine<Foochive> {
     capabilities: Capabilities,
     frame_pacer: FramePacer,
     cpu_stage: FrameStage<Instant>,
     limit_framerate: bool,
     previous_surface_texture_format: Option<TextureFormat>,
-    texture_loader: Arc<TextureLoader>,
+    foochive: Arc<Foochive>,
     engine_context: Option<EngineContext>,
     picker_value: Arc<AtomicU64>,
     directional_shadow_partitions: Arc<Mutex<[DirectionalShadowPartition; PARTITION_COUNT]>>,
@@ -126,8 +127,11 @@ struct EngineContext {
     picker_marker_drawer: PickerMarkerDrawer,
 }
 
-impl GraphicsEngine {
-    pub fn initialize(descriptor: GraphicsEngineDescriptor) -> GraphicsEngine {
+impl<Foochive> GraphicsEngine<Foochive>
+where
+    Foochive: FoochiveTrait<Texture = Texture>,
+{
+    pub fn initialize(descriptor: GraphicsEngineDescriptor<Foochive>) -> GraphicsEngine<Foochive> {
         let staging_belt = StagingBelt::new(descriptor.device.clone(), 1048576); // 1 MiB
         let mut frame_pacer = FramePacer::new(60.0);
         let cpu_stage = frame_pacer.create_frame_stage(Instant::now());
@@ -157,7 +161,7 @@ impl GraphicsEngine {
             cpu_stage,
             limit_framerate: false,
             previous_surface_texture_format: None,
-            texture_loader: descriptor.texture_loader,
+            foochive: descriptor.foochive,
             engine_context: None,
             picker_value: descriptor.picker_value,
             directional_shadow_partitions: descriptor.directional_shadow_partitions,
@@ -216,7 +220,7 @@ impl GraphicsEngine {
                             &self.device,
                             &self.queue,
                             &self.capabilities,
-                            &self.texture_loader,
+                            &self.foochive,
                             surface_texture_format,
                             msaa,
                             ssaa,
@@ -227,22 +231,16 @@ impl GraphicsEngine {
                             high_quality_interface,
                         );
 
-                        let interface_render_pass_context =
-                            InterfaceRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
-                        let picker_render_pass_context =
-                            PickerRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
+                        let interface_render_pass_context = InterfaceRenderPassContext::new(&self.device, &self.queue, &global_context);
+                        let picker_render_pass_context = PickerRenderPassContext::new(&self.device, &self.queue, &global_context);
                         let directional_shadow_pass_context =
-                            DirectionalShadowRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
-                        let point_shadow_pass_context =
-                            PointShadowRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
+                            DirectionalShadowRenderPassContext::new(&self.device, &self.queue, &global_context);
+                        let point_shadow_pass_context = PointShadowRenderPassContext::new(&self.device, &self.queue, &global_context);
                         let light_culling_pass_context = LightCullingPassContext::new(&self.device, &self.queue, &global_context);
-                        let forward_pass_context =
-                            ForwardRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
+                        let forward_pass_context = ForwardRenderPassContext::new(&self.device, &self.queue, &global_context);
                         let sdsm_pass_context = SdsmPassContext::new(&self.device, &self.queue, &global_context);
-                        let post_processing_pass_context =
-                            PostProcessingRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
-                        let screen_blit_pass_context =
-                            ScreenBlitRenderPassContext::new(&self.device, &self.queue, &self.texture_loader, &global_context);
+                        let post_processing_pass_context = PostProcessingRenderPassContext::new(&self.device, &self.queue, &global_context);
+                        let screen_blit_pass_context = ScreenBlitRenderPassContext::new(&self.device, &self.queue, &global_context);
                     });
 
                     time_phase!("create computer and drawer", {
@@ -872,7 +870,10 @@ impl GraphicsEngine {
 
         // Shadow rendering of entities is done in two ways for opaque and transparent
         // entities. This is way we render opaque first then transparent.
-        fn opaque_first(a: &EntityInstruction, b: &EntityInstruction) -> std::cmp::Ordering {
+        fn opaque_first(
+            a: &EntityInstruction<KorangarGraphicsBackend>,
+            b: &EntityInstruction<KorangarGraphicsBackend>,
+        ) -> std::cmp::Ordering {
             let a_opaque = a.color.alpha == 1.0;
             let b_opaque = b.color.alpha == 1.0;
 

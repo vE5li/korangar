@@ -19,6 +19,7 @@ use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{
     BindlessSupport, Buffer, Capabilities, GlobalContext, InterfaceRectangleInstruction, Prepare, RenderInstruction, SlugFont, Texture,
 };
+use crate::korangar_graphics::KorangarGraphicsBackend;
 
 const DRAWER_NAME: &str = "interface rectangle";
 const INITIAL_INSTRUCTION_SIZE: usize = 1024;

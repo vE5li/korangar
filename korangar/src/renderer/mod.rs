@@ -18,7 +18,9 @@ pub use interface::{InterfaceRenderer, LayoutExt};
 #[cfg(feature = "debug")]
 pub use marker::DebugMarkerRenderer;
 
+use crate::TextureHandle;
 use crate::graphics::{Color, ScreenClip, ScreenPosition, ScreenSize, Texture};
+use crate::korangar_graphics::GraphicsBackend;
 #[cfg(feature = "debug")]
 use crate::world::Camera;
 #[cfg(feature = "debug")]
@@ -28,7 +30,7 @@ use crate::world::MarkerIdentifier;
 pub trait SpriteRenderer {
     fn render_sprite(
         &self,
-        texture: Arc<Texture>,
+        texture: TextureHandle,
         position: ScreenPosition,
         size: ScreenSize,
         screen_clip: ScreenClip,
@@ -36,7 +38,14 @@ pub trait SpriteRenderer {
         smooth: bool,
     );
 
-    fn render_sdf(&self, texture: Arc<Texture>, position: ScreenPosition, size: ScreenSize, screen_clip: ScreenClip, color: Color);
+    fn render_sdf(
+        &self,
+        texture: TextureHandle,
+        position: ScreenPosition,
+        size: ScreenSize,
+        screen_clip: ScreenClip,
+        color: Color,
+    );
 }
 
 /// Trait to render markers.

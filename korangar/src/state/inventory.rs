@@ -5,28 +5,36 @@ use korangar_networking::{InventoryItem, InventoryItemDetails, NoMetadata};
 use ragnarok_packets::{EquipPosition, InventoryIndex, ItemId};
 use rust_state::RustState;
 
+use crate::FoochiveTrait;
 use crate::graphics::Texture;
+use crate::korangar_graphics::GraphicsBackend;
 use crate::loaders::AsyncLoader;
 use crate::state::ClientState;
 use crate::world::ResourceMetadata;
 
 #[derive(Default, RustState, StateElement)]
 #[impl_for(ClientState)]
-pub struct Inventory {
+pub struct Inventory<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     // TODO: Unhide this.
     #[hidden_element]
-    items: Vec<InventoryItem<ResourceMetadata>>,
+    items: Vec<InventoryItem<ResourceMetadata<Graphics>>>,
 }
 
-impl Inventory {
-    pub fn fill(&mut self, async_loader: &AsyncLoader, items: Vec<InventoryItem<NoMetadata>>) {
+impl<Graphics> Inventory<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    pub fn fill<Foochive: FoochiveTrait>(&mut self, async_loader: &AsyncLoader<Foochive>, items: Vec<InventoryItem<NoMetadata>>) {
         self.items = items
             .into_iter()
             .map(|item| async_loader.request_inventory_item_metadata_load(item))
             .collect();
     }
 
-    pub fn add_item(&mut self, async_loader: &AsyncLoader, item: InventoryItem<NoMetadata>) {
+    pub fn add_item<Foochive: FoochiveTrait>(&mut self, async_loader: &AsyncLoader<Foochive>, item: InventoryItem<NoMetadata>) {
         if let Some(found_item) = self.items.iter_mut().find(|inventory_item| inventory_item.index == item.index) {
             let InventoryItemDetails::Regular { amount, .. } = &mut found_item.details else {
                 panic!();
@@ -44,7 +52,7 @@ impl Inventory {
         }
     }
 
-    pub fn update_item_sprite(&mut self, item_id: ItemId, texture: Arc<Texture>) {
+    pub fn update_item_sprite(&mut self, item_id: ItemId, texture: Graphics::TextureHandle) {
         self.items.iter_mut().filter(|item| item.item_id == item_id).for_each(|item| {
             item.metadata.texture = Some(texture.clone());
         });

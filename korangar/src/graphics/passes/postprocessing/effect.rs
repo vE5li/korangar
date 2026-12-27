@@ -18,6 +18,7 @@ use crate::graphics::passes::{
 };
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{BindlessSupport, Buffer, Capabilities, EffectInstruction, GlobalContext, Prepare, RenderInstruction, Texture};
+use crate::korangar_graphics::KorangarGraphicsBackend;
 
 const DRAWER_NAME: &str = "post processing effect";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -75,7 +76,7 @@ pub(crate) struct PostProcessingEffectDrawer {
 
 impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttachmentCount::None }> for PostProcessingEffectDrawer {
     type Context = PostProcessingRenderPassContext;
-    type DrawData<'data> = &'data [EffectInstruction];
+    type DrawData<'data> = &'data [EffectInstruction<KorangarGraphicsBackend>];
 
     fn new(
         capabilities: &Capabilities,

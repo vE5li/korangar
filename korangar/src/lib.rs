@@ -43,6 +43,7 @@ pub mod system;
 pub mod world;
 
 use std::io::Cursor;
+use std::marker::PhantomData;
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::ops::Deref;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -106,6 +107,8 @@ use crate::input::{InputEvent, InputReport, InputSystem};
 use crate::interface::cursor::{MouseCursor, MouseCursorState};
 use crate::interface::resource::{ItemSource, SkillSource};
 use crate::interface::windows::*;
+use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_loaders::{FoochiveTrait, KorangarFoochive};
 use crate::loaders::*;
 #[cfg(feature = "debug")]
 use crate::renderer::{AlignHorizontal, DebugMarkerRenderer};
@@ -195,49 +198,300 @@ pub struct NoHooks;
 
 impl ClientHooks for NoHooks {}
 
-pub struct Client<T> {
-    game_file_loader: Arc<GameFileLoader>,
-    action_loader: Arc<ActionLoader>,
-    #[cfg(feature = "debug")]
-    animation_loader: Arc<AnimationLoader>,
-    async_loader: Arc<AsyncLoader>,
-    effect_loader: Arc<EffectLoader>,
-    font_loader: Arc<FontLoader>,
-    #[cfg(feature = "debug")]
-    map_loader: Arc<MapLoader>,
-    sprite_loader: Arc<SpriteLoader>,
-    texture_loader: Arc<TextureLoader>,
-    library: Arc<Library>,
+pub mod korangar_loaders {
+    use std::sync::Arc;
 
-    interface_renderer: InterfaceRenderer,
-    bottom_interface_renderer: GameInterfaceRenderer,
-    middle_interface_renderer: GameInterfaceRenderer,
-    top_interface_renderer: GameInterfaceRenderer,
-    effect_renderer: EffectRenderer,
     #[cfg(feature = "debug")]
-    debug_marker_renderer: DebugMarkerRenderer,
+    use korangar_debug::logging::{Colorize, print_debug};
+    #[cfg(feature = "debug")]
+    use korangar_debug::profile_block;
+    #[cfg(feature = "debug")]
+    use korangar_debug::profiling::Profiler;
+
+    use crate::graphics::Texture;
+    use crate::loaders::*;
+    use crate::world::Library;
+
+    // FIX: Rename `Foochive` to something more fitting.
+    pub trait FoochiveTrait {
+        type Texture;
+
+        fn new() -> Self;
+    }
+
+    // TODO: Move to test crate
+    pub struct TestFoochive;
+
+    impl FoochiveTrait for TestFoochive {
+        type Texture = ();
+
+        fn new() -> Self {
+            TestFoochive
+        }
+    }
+
+    pub struct KorangarFoochive {
+        game_file_loader: Arc<GameFileLoader>,
+        action_loader: Arc<ActionLoader>,
+        #[cfg(feature = "debug")]
+        animation_loader: Arc<AnimationLoader>,
+        effect_loader: Arc<EffectLoader>,
+        font_loader: Arc<FontLoader>,
+        #[cfg(feature = "debug")]
+        map_loader: Arc<MapLoader>,
+        sprite_loader: Arc<SpriteLoader>,
+        texture_loader: Arc<TextureLoader>,
+        library: Arc<Library>,
+    }
+
+    impl FoochiveTrait for KorangarFoochive {
+        type Texture = Texture;
+
+        // FIX: I guess this should not be created through the trait at all and instead
+        // be created in the main.rs and passed to the init function. This also
+        // means we need to create the device, queue, and audio engine before we
+        // create this.
+        fn new() -> Self {
+            time_phase!("create foochive", {
+                let game_file_loader = Arc::new(GameFileLoader::default());
+
+                game_file_loader.load_archives_from_settings();
+                game_file_loader.load_patched_lua_files();
+            });
+
+            time_phase!("calculate game file hash", {
+                let game_file_hash = game_file_loader.calculate_hash();
+                #[cfg(feature = "debug")]
+                print_debug!("game file hash: {}", game_file_hash);
+            });
+
+            time_phase!("create loaders", {
+                let model_loader = Arc::new(ModelLoader::new(game_file_loader.clone(), capabilities.bindless_support()));
+                let texture_loader = Arc::new(TextureLoader::new(
+                    device.clone(),
+                    queue.clone(),
+                    &shader_compiler,
+                    &capabilities,
+                    game_file_loader.clone(),
+                ));
+                let video_loader = Arc::new(VideoLoader::new(game_file_loader.clone(), texture_loader.clone()));
+                let font_loader = Arc::new(FontLoader::new(
+                    &["NotoSans".to_owned(), "NotoSansKR".to_owned()],
+                    &game_file_loader,
+                    &device,
+                    &queue,
+                ));
+                let map_loader = Arc::new(MapLoader::new(
+                    device.clone(),
+                    queue.clone(),
+                    game_file_loader.clone(),
+                    audio_engine.clone(),
+                    capabilities.bindless_support(),
+                ));
+                let sprite_loader = Arc::new(SpriteLoader::new(game_file_loader.clone(), texture_loader.clone()));
+                let action_loader = Arc::new(ActionLoader::new(game_file_loader.clone(), audio_engine.clone()));
+                let effect_loader = Arc::new(EffectLoader::new(game_file_loader.clone()));
+                let animation_loader = Arc::new(AnimationLoader::new());
+
+                let library = Arc::new(Library::new(&game_file_loader).unwrap_or_else(|_| {
+                    // The library not being created correctly means that the lua files were
+                    // not valid. It's possible that the archive was copied from a
+                    // different machine with a different architecture, so the one thing
+                    // we can try is generating it again.
+
+                    #[cfg(feature = "debug")]
+                    print_debug!(
+                        "[{}] failed to execute lua files; attempting to fix it by re-patching",
+                        "error".red()
+                    );
+
+                    game_file_loader.remove_patched_lua_files();
+                    game_file_loader.load_patched_lua_files();
+
+                    Library::new(&game_file_loader).unwrap()
+                }));
+
+                if sync_cache {
+                    sync_cache_archive(&game_file_loader, texture_loader, game_file_hash);
+                    // FIX: Return Nothing? Skip the load cache step and return Self?
+                    unimplemented!();
+                    // return None;
+                }
+
+                game_file_loader.load_cache_archive(game_file_hash);
+            });
+
+            Self {
+                game_file_loader,
+                action_loader,
+                #[cfg(feature = "debug")]
+                animation_loader,
+                effect_loader,
+                font_loader,
+                #[cfg(feature = "debug")]
+                map_loader,
+                sprite_loader,
+                texture_loader,
+                library,
+            }
+        }
+    }
+}
+
+pub mod korangar_graphics {
+    use std::marker::PhantomData;
+    use std::sync::Arc;
+
+    use bytemuck::Pod;
+    use wgpu::{Device, Queue};
+
+    use crate::TextureHandle;
+    use crate::graphics::*;
+    use crate::renderer::{EffectRenderer, GameInterfaceRenderer, InterfaceRenderer};
+
+    pub trait GraphicsBackend {
+        type TextureHandle;
+        type TextureSet;
+        type Buffer<T>;
+
+        fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T>;
+
+        fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32>;
+    }
+
+    // FIX: Move to test crate.
+    pub trait TestGraphicsFoo {
+        type Texture = ();
+        type TextureSet = ();
+        type Buffer<T> = PhantomData<T>;
+
+        fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T> {
+            Self::Buffer
+        }
+
+        fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32> {
+            Self::Buffer
+        }
+    }
+
+    pub struct KorangarGraphicsBackend {
+        device: &Device,
+        queue: &Queue,
+    }
+
+    impl GraphicsBackend for KorangarGraphicsBackend {
+        type Buffer<T> = crate::graphics::Buffer<T>;
+        type TextureHandle = Arc<Texture>;
+        type TextureSet = TextureSet;
+
+        fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T> {
+            Self::Buffer::with_data(
+                &self.device,
+                &self.queue,
+                format!("{resource} {label}"),
+                BufferUsages::COPY_DST | BufferUsages::VERTEX,
+                vertices,
+            )
+        }
+
+        fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32> {
+            Self::Buffer::with_data(
+                &self.device,
+                &self.queue,
+                format!("{resource} {label}"),
+                BufferUsages::COPY_DST | BufferUsages::INDEX,
+                indices,
+            )
+        }
+    }
+
+    /// Used so we can put a Sprite<GraphicsBackendAdapter> into the
+    /// [`ClientState`].
+    ///
+    /// This adapter decouples the backend from the state and makes it
+    /// non-generic at the cost of a handle lookup when rendering the
+    /// texture.
+    pub struct GraphicsBackendAdapter;
+
+    impl GraphicsBackend for GraphicsBackendAdapter {
+        type Buffer<T> = PhantomData<T>;
+        type TextureHandle = TextureHandle;
+        type TextureSet = TextureSetHandle;
+
+        fn create_vertex_buffer<T: Pod>(&self, resource: &str, label: &str, vertices: &[T]) -> Self::Buffer<T> {
+            unimplemented!()
+        }
+
+        fn create_index_buffer(&self, resource: &str, label: &str, indices: &[u32]) -> Self::Buffer<u32> {
+            unimplemented!()
+        }
+    }
+}
+
+/// Indirection for keeping the ClientState non-generic.
+pub struct TextureHandle(usize);
+
+/// Indirection for keeping the ClientState non-generic.
+pub struct SpriteHandle(usize);
+
+pub struct RenderResourceTable<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    // FIX: Obviously this needs a better way to look up.
+    textures: Vec<Graphics::TextureHandle>,
+}
+
+impl<Graphics> RenderResourceTable<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    // TODO: Rename lookup.
+    pub fn get_texture(&self, lookup: TextureLookup) -> Graphics::TextureHandle {
+        todo!()
+    }
+
+    // TODO: Rename lookup.
+    pub fn get_animation_data(&self, lookup: AnimationDataLookup) -> AnimationData<Graphics> {
+        todo!()
+    }
+}
+
+pub struct Client<Graphics, Foochive, Hooks>
+where
+    Graphics: GraphicsBackend,
+{
+    foochive: Arc<Foochive>,
+
+    interface_renderer: InterfaceRenderer<Graphics>,
+    bottom_interface_renderer: GameInterfaceRenderer<Graphics>,
+    middle_interface_renderer: GameInterfaceRenderer<Graphics>,
+    top_interface_renderer: GameInterfaceRenderer<Graphics>,
+    effect_renderer: EffectRenderer<Graphics>,
+    #[cfg(feature = "debug")]
+    debug_marker_renderer: DebugMarkerRenderer<Graphics>,
     #[cfg(feature = "debug")]
     aabb_instructions: Vec<DebugAabbInstruction>,
     #[cfg(feature = "debug")]
     circle_instructions: Vec<DebugCircleInstruction>,
     #[cfg(feature = "debug")]
     rectangle_instructions: Vec<DebugRectangleInstruction>,
-    model_batches: Vec<ModelBatch>,
+    model_batches: Vec<ModelBatch<Graphics>>,
     model_instructions: Vec<ModelInstruction>,
-    entity_instructions: Vec<EntityInstruction>,
-    directional_shadow_model_batches: [Vec<ModelBatch>; PARTITION_COUNT],
+    entity_instructions: Vec<EntityInstruction<Graphics>>,
+    directional_shadow_model_batches: [Vec<ModelBatch<Graphics>>; PARTITION_COUNT],
     directional_shadow_model_instructions: Vec<ModelInstruction>,
-    directional_shadow_entity_instructions: [Vec<EntityInstruction>; PARTITION_COUNT],
-    point_shadow_model_batches: Vec<ModelBatch>,
+    directional_shadow_entity_instructions: [Vec<EntityInstruction<Graphics>>; PARTITION_COUNT],
+    point_shadow_model_batches: Vec<ModelBatch<Graphics>>,
     point_shadow_model_instructions: Vec<ModelInstruction>,
-    point_shadow_entity_instructions: Vec<EntityInstruction>,
-    point_light_with_shadow_instructions: Vec<PointLightWithShadowInstruction>,
+    point_shadow_entity_instructions: Vec<EntityInstruction<Graphics>>,
+    point_light_with_shadow_instructions: Vec<PointLightWithShadowInstruction<Graphics>>,
     point_light_instructions: Vec<PointLightInstruction>,
 
     input_system: InputSystem,
 
     interface: Interface<'static, ClientState>,
-    mouse_cursor: MouseCursor,
+    mouse_cursor: MouseCursor<Graphics>,
     show_interface: bool,
     game_timer: GameTimer,
 
@@ -264,9 +518,9 @@ pub struct Client<T> {
     // TODO: Move or remove this.
     saved_packet_version: SupportedPacketVersion,
 
-    particle_holder: ParticleHolder,
+    particle_holder: ParticleHolder<Graphics>,
     point_light_manager: PointLightManager,
-    effect_holder: EffectHolder,
+    effect_holder: EffectHolder<Graphics>,
     path_finder: PathFinder,
 
     point_light_set_buffer: ResourceSetBuffer<LightSourceKey>,
@@ -290,20 +544,25 @@ pub struct Client<T> {
     audio_engine: Arc<AudioEngine<GameFileLoader>>,
     active_interface_settings: InterfaceSettings,
     active_graphics_settings: GraphicsSettings,
-    graphics_engine: GraphicsEngine,
+    graphics_engine: GraphicsEngine<Foochive>,
     queue: Queue,
     #[cfg(feature = "debug")]
     device: Device,
     window: Option<Arc<Window>>,
 
-    map: Option<Arc<Map>>,
+    map: Option<Arc<Map<Graphics>>>,
     client_state: State<ClientState>,
 
-    hooks: T,
+    hooks: Hooks,
 }
 
-impl<T: ClientHooks> Client<T> {
-    pub fn init(sync_cache: bool, hooks: T) -> Option<Self> {
+impl<Graphics, Foochive, Hooks> Client<Graphics, Foochive, Hooks>
+where
+    Graphics: GraphicsBackend,
+    Foochive: FoochiveTrait<Texture = Graphics::TextureHandle>,
+    Hooks: ClientHooks,
+{
+    pub fn init(sync_cache: bool, hooks: Hooks) -> Option<Self> {
         // We start a frame so that functions trying to start a measurement don't panic.
         #[cfg(feature = "debug")]
         let _measurement = threads::Main::start_frame();
@@ -325,6 +584,7 @@ impl<T: ClientHooks> Client<T> {
         // Check if korangar is in the correct working directory and if not, try to
         // correct it.
         // NOTE: This check might be temporary or feature gated in the future.
+        // FIX: Move this to main.rs
         time_phase!("adjust working directory", {
             if !std::fs::metadata("archive").is_ok_and(|metadata| metadata.is_dir()) {
                 #[cfg(feature = "debug")]
@@ -411,21 +671,12 @@ impl<T: ClientHooks> Client<T> {
             let shader_compiler = ShaderCompiler::new(device.clone());
         });
 
-        time_phase!("create game file loader", {
-            let game_file_loader = Arc::new(GameFileLoader::default());
-
-            game_file_loader.load_archives_from_settings();
-            game_file_loader.load_patched_lua_files();
-        });
-
-        time_phase!("calculate game file hash", {
-            let game_file_hash = game_file_loader.calculate_hash();
-            #[cfg(feature = "debug")]
-            print_debug!("game file hash: {}", game_file_hash);
+        time_phase!("create foochive", {
+            let foochive = Arc::new(Foochive::new());
         });
 
         time_phase!("create audio engine", {
-            let audio_engine = Arc::new(AudioEngine::new(game_file_loader.clone()));
+            let audio_engine = Arc::new(AudioEngine::new(foochive.clone()));
             audio_engine.set_background_music_volume(0.1);
         });
 
@@ -434,82 +685,11 @@ impl<T: ClientHooks> Client<T> {
             std::fs::create_dir_all(IN_GAME_THEMES_PATH).unwrap();
             std::fs::create_dir_all(WORLD_THEMES_PATH).unwrap();
 
-            let model_loader = Arc::new(ModelLoader::new(game_file_loader.clone(), capabilities.bindless_support()));
-            let texture_loader = Arc::new(TextureLoader::new(
-                device.clone(),
-                queue.clone(),
-                &shader_compiler,
-                &capabilities,
-                game_file_loader.clone(),
-            ));
-            let video_loader = Arc::new(VideoLoader::new(game_file_loader.clone(), texture_loader.clone()));
-            let font_loader = Arc::new(FontLoader::new(
-                &["NotoSans".to_owned(), "NotoSansKR".to_owned()],
-                &game_file_loader,
-                &device,
-                &queue,
-            ));
-            let map_loader = Arc::new(MapLoader::new(
-                device.clone(),
-                queue.clone(),
-                game_file_loader.clone(),
-                audio_engine.clone(),
-                capabilities.bindless_support(),
-            ));
-            let sprite_loader = Arc::new(SpriteLoader::new(game_file_loader.clone(), texture_loader.clone()));
-            let action_loader = Arc::new(ActionLoader::new(game_file_loader.clone(), audio_engine.clone()));
-            let effect_loader = Arc::new(EffectLoader::new(game_file_loader.clone()));
-            let animation_loader = Arc::new(AnimationLoader::new());
+            let async_loader = Arc::new(AsyncLoader::new(foochive.clone()));
 
-            let library = Arc::new(Library::new(&game_file_loader).unwrap_or_else(|_| {
-                // The library not being created correctly means that the lua files were
-                // not valid. It's possible that the archive was copied from a
-                // different machine with a different architecture, so the one thing
-                // we can try is generating it again.
-
-                #[cfg(feature = "debug")]
-                print_debug!(
-                    "[{}] failed to execute lua files; attempting to fix it by re-patching",
-                    "error".red()
-                );
-
-                game_file_loader.remove_patched_lua_files();
-                game_file_loader.load_patched_lua_files();
-
-                Library::new(&game_file_loader).unwrap()
-            }));
-
-            if sync_cache {
-                sync_cache_archive(&game_file_loader, texture_loader, game_file_hash);
-                return None;
-            }
-
-            game_file_loader.load_cache_archive(game_file_hash);
-
-            let async_loader = Arc::new(AsyncLoader::new(
-                action_loader.clone(),
-                animation_loader.clone(),
-                map_loader.clone(),
-                model_loader.clone(),
-                sprite_loader.clone(),
-                texture_loader.clone(),
-                video_loader.clone(),
-                library.clone(),
-            ));
-
-            let interface_renderer = InterfaceRenderer::new(
-                INITIAL_SCREEN_SIZE,
-                font_loader.clone(),
-                &texture_loader,
-                graphics_settings.high_quality_interface,
-            );
-            let bottom_interface_renderer = GameInterfaceRenderer::new(
-                INITIAL_SCREEN_SIZE,
-                INITIAL_SCALING_FACTOR,
-                font_loader.clone(),
-                #[cfg(feature = "debug")]
-                &texture_loader,
-            );
+            let interface_renderer =
+                InterfaceRenderer::new(INITIAL_SCREEN_SIZE, foochive.clone(), graphics_settings.high_quality_interface);
+            let bottom_interface_renderer = GameInterfaceRenderer::new(INITIAL_SCREEN_SIZE, INITIAL_SCALING_FACTOR, foochive.clone());
             let middle_interface_renderer = GameInterfaceRenderer::from_renderer(&bottom_interface_renderer);
             let top_interface_renderer = GameInterfaceRenderer::from_renderer(&bottom_interface_renderer);
             let effect_renderer = EffectRenderer::new(INITIAL_SCREEN_SIZE);
@@ -543,15 +723,15 @@ impl<T: ClientHooks> Client<T> {
                 device: device.clone(),
                 queue: queue.clone(),
                 shader_compiler,
-                texture_loader: texture_loader.clone(),
+                foochive: foochive.clone(),
                 picker_value,
                 directional_shadow_partitions: directional_shadow_partitions.clone(),
             });
         });
 
         time_phase!("initialize interface", {
-            let mut interface = Interface::new(font_loader.clone(), INITIAL_SCREEN_SIZE);
-            let mouse_cursor = MouseCursor::new(&sprite_loader, &action_loader);
+            let mut interface = Interface::new(foochive.clone(), INITIAL_SCREEN_SIZE);
+            let mouse_cursor = MouseCursor::new(foochive.clone());
             let show_interface = true;
         });
 
@@ -603,7 +783,7 @@ impl<T: ClientHooks> Client<T> {
             let bounding_box_object_set_buffer = ResourceSetBuffer::default();
 
             #[cfg(feature = "debug")]
-            let pathing_texture_set = TextureSetBuilder::build_from_group(texture_loader.clone(), video_loader.clone(), "pathing", &[
+            let pathing_texture_set = TextureSetBuilder::build_from_group(foochive.clone(), "pathing", &[
                 "pathing_goal.png",
                 "pathing_straight.png",
                 "pathing_diagonal.png",
@@ -612,7 +792,7 @@ impl<T: ClientHooks> Client<T> {
             let pathing_texture_set = Arc::new(pathing_texture_set);
 
             #[cfg(feature = "debug")]
-            let tile_texture_set = TextureSetBuilder::build_from_group(texture_loader.clone(), video_loader.clone(), "tile", &[
+            let tile_texture_set = TextureSetBuilder::build_from_group(foochive.clone(), "tile", &[
                 "tile_0.png",
                 "tile_1.png",
                 "tile_2.png",
@@ -628,14 +808,8 @@ impl<T: ClientHooks> Client<T> {
         });
 
         time_phase!("load default map", {
-            let map = map_loader
-                .load(
-                    DEFAULT_MAP.to_string(),
-                    &model_loader,
-                    texture_loader.clone(),
-                    video_loader,
-                    &library,
-                )
+            let map = foochive
+                .load_map(DEFAULT_MAP.to_string(), foochive.clone())
                 .expect("failed to load initial map");
 
             directional_shadow_camera.set_level_bound(map.get_level_bound());
@@ -646,7 +820,7 @@ impl<T: ClientHooks> Client<T> {
 
         time_phase!("create client state", {
             let client_state = State::new(ClientState::new(
-                &game_file_loader,
+                foochive.clone(),
                 graphics_settings.clone(),
                 #[cfg(feature = "debug")]
                 packet_history,
@@ -662,18 +836,8 @@ impl<T: ClientHooks> Client<T> {
         ));
 
         Some(Self {
-            game_file_loader,
-            action_loader,
-            #[cfg(feature = "debug")]
-            animation_loader,
-            async_loader,
-            effect_loader,
-            font_loader,
-            #[cfg(feature = "debug")]
-            map_loader,
-            sprite_loader,
-            texture_loader,
-            library,
+            foochive,
+
             interface_renderer,
             bottom_interface_renderer,
             middle_interface_renderer,
@@ -874,7 +1038,7 @@ impl<T: ClientHooks> Client<T> {
         let language = *self.client_state.follow(client_state().interface_settings().language());
 
         if self.active_interface_settings.language != language {
-            *self.client_state.follow_mut(client_state().localization()) = Localization::load_language(&self.game_file_loader, language);
+            *self.client_state.follow_mut(client_state().localization()) = Localization::load_language(&self.foochive, language);
             self.active_interface_settings.language = language;
         }
 
@@ -1108,8 +1272,8 @@ impl<T: ClientHooks> Client<T> {
                         .follow(client_state().entities())
                         .iter()
                         .find(|entity| entity.get_entity_id() == entity_id)
-                        && let Ok(sprite) = self.sprite_loader.get_or_load("이팩트\\emotion.spr")
-                        && let Ok(actions) = self.action_loader.get_or_load("이팩트\\emotion.act")
+                        && let Ok(sprite) = self.foochive.get_or_load_sprite("이팩트\\emotion.spr")
+                        && let Ok(actions) = self.foochive.get_or_load_action("이팩트\\emotion.act")
                     {
                         self.particle_holder
                             .spawn_particle(Box::new(Emote::new(entity.get_position(), sprite, actions, emotion as usize)));
@@ -1172,7 +1336,7 @@ impl<T: ClientHooks> Client<T> {
                         .unwrap();
 
                     let mut player = Entity::Player(Player::new(
-                        &self.library,
+                        &self.foochive,
                         saved_login_data.account_id,
                         &character_information,
                         client_tick,
@@ -1182,7 +1346,7 @@ impl<T: ClientHooks> Client<T> {
 
                     let entity_id = player.get_entity_id();
                     let entity_type = player.get_entity_type();
-                    let entity_part_files = player.get_entity_part_files(&self.library);
+                    let entity_part_files = player.get_entity_part_files(&self.foochive);
 
                     if let Some(animation_data) = self
                         .async_loader
@@ -1246,13 +1410,13 @@ impl<T: ClientHooks> Client<T> {
                 }
                 NetworkEvent::AddEntity { entity_data } => {
                     if let Some(map) = &self.map
-                        && let Some(npc) = Npc::new(&self.library, map, &mut self.path_finder, entity_data, client_tick)
+                        && let Some(npc) = Npc::new(&self.foochive, map, &mut self.path_finder, entity_data, client_tick)
                     {
                         let mut npc = Entity::Npc(npc);
 
                         let entity_id = npc.get_entity_id();
                         let entity_type = npc.get_entity_type();
-                        let entity_part_files = npc.get_entity_part_files(&self.library);
+                        let entity_part_files = npc.get_entity_part_files(&self.foochive);
 
                         let entities = self.client_state.follow_mut(client_state().entities());
 
@@ -1353,7 +1517,7 @@ impl<T: ClientHooks> Client<T> {
                         )
                     {
                         let ground_items = self.client_state.follow_mut(client_state().ground_items());
-                        let entity_part_files = ground_item.get_entity_part_files(&self.library);
+                        let entity_part_files = ground_item.get_entity_part_files(&self.foochive);
 
                         if let Some(animation_data) = self
                             .async_loader
@@ -1622,7 +1786,7 @@ impl<T: ClientHooks> Client<T> {
                 }
                 NetworkEvent::AddQuestEffect { quest_effect } => {
                     if let Some(map) = &self.map {
-                        self.particle_holder.add_quest_icon(&self.texture_loader, map, quest_effect)
+                        self.particle_holder.add_quest_icon(&self.foochive, map, quest_effect)
                     }
                 }
                 NetworkEvent::RemoveQuestEffect { entity_id } => self.particle_holder.remove_quest_icon(entity_id),
@@ -1646,7 +1810,10 @@ impl<T: ClientHooks> Client<T> {
                     quantity,
                     is_identified,
                 } => {
-                    let name = self.library.get::<ItemName>(ItemNameKey { item_id, is_identified }).to_string();
+                    let name = self
+                        .foochive
+                        .get_library_foo::<ItemName>(ItemNameKey { item_id, is_identified })
+                        .to_string();
                     let message = format!("You got {name} ({quantity}).");
                     self.client_state
                         .follow_mut(client_state().chat_messages())
@@ -1683,12 +1850,12 @@ impl<T: ClientHooks> Client<T> {
                     // inventory and for unequipping items. We should probably manually
                     // request a full list of items and the hotbar.
 
-                    entity.set_job(&self.library, job_id);
+                    entity.set_job(&self.foochive, job_id);
 
                     if let Some(animation_data) = self.async_loader.request_animation_data_load(
                         entity.get_entity_id(),
                         entity.get_entity_type(),
-                        entity.get_entity_part_files(&self.library),
+                        entity.get_entity_part_files(&self.foochive),
                     ) {
                         entity.set_animation_data(animation_data);
                     }
@@ -1706,7 +1873,7 @@ impl<T: ClientHooks> Client<T> {
                     if let Some(animation_data) = self.async_loader.request_animation_data_load(
                         entity.get_entity_id(),
                         entity.get_entity_type(),
-                        entity.get_entity_part_files(&self.library),
+                        entity.get_entity_part_files(&self.foochive),
                     ) {
                         entity.set_animation_data(animation_data);
                     }
@@ -1726,7 +1893,7 @@ impl<T: ClientHooks> Client<T> {
                     self.client_state.follow_mut(client_state().friend_list()).push(friend);
                 }
                 NetworkEvent::VisualEffect { effect_path, entity_id } => {
-                    let effect = self.effect_loader.get_or_load(effect_path, &self.texture_loader).unwrap();
+                    let effect = self.foochive.get_or_load_effect(effect_path).unwrap();
                     let frame_timer = effect.new_frame_timer();
 
                     self.effect_holder.add_effect(Box::new(EffectWithLight::new(
@@ -1763,7 +1930,7 @@ impl<T: ClientHooks> Client<T> {
                                 continue;
                             };
 
-                            let effect = self.effect_loader.get_or_load("firewall.str", &self.texture_loader).unwrap();
+                            let effect = self.foochive.get_or_load_effect("firewall.str").unwrap();
                             let frame_timer = effect.new_frame_timer();
 
                             self.effect_holder.add_unit(
@@ -1788,7 +1955,7 @@ impl<T: ClientHooks> Client<T> {
                                 continue;
                             };
 
-                            let effect = self.effect_loader.get_or_load("pneuma1.str", &self.texture_loader).unwrap();
+                            let effect = self.foochive.get_or_load_effect("pneuma1.str").unwrap();
                             let frame_timer = effect.new_frame_timer();
 
                             self.effect_holder.add_unit(
@@ -2472,7 +2639,7 @@ impl<T: ClientHooks> Client<T> {
                             .len();
                         let available_skill_points = (available_skill_points as usize).saturating_sub(pending_skill_points);
 
-                        let skill_information = self.library.get::<SkillListInformation>(skill_id);
+                        let skill_information = self.foochive.get_library_foo::<SkillListInformation>(skill_id);
                         let learned_skills = self.client_state.follow(client_state().skill_tree().skills());
 
                         let mut new_skill_points = self
@@ -2496,7 +2663,7 @@ impl<T: ClientHooks> Client<T> {
 
                             bring_skill_to_level(
                                 &mut new_skill_points,
-                                &self.library,
+                                &self.foochive,
                                 learned_skills,
                                 job_id,
                                 skill_id,
@@ -2520,8 +2687,7 @@ impl<T: ClientHooks> Client<T> {
                 #[cfg(feature = "debug")]
                 InputEvent::ReloadLanguage => {
                     let language = *self.client_state.follow(client_state().interface_settings().language());
-                    *self.client_state.follow_mut(client_state().localization()) =
-                        Localization::load_language(&self.game_file_loader, language);
+                    *self.client_state.follow_mut(client_state().localization()) = Localization::load_language(&self.foochive, language);
                 }
                 #[cfg(feature = "debug")]
                 InputEvent::SaveLanguage => {
@@ -2685,14 +2851,14 @@ impl<T: ClientHooks> Client<T> {
 
         self.client_state.follow_mut(client_state().cache_statistics()).update(
             delta_time,
-            &self.map_loader,
-            &self.texture_loader,
-            &self.sprite_loader,
-            &self.font_loader,
+            self.foochive.map_cache_statistics(),
+            self.foochive.texture_cache_statistics(),
+            self.foochive.sprite_cache_statistics(),
+            self.foochive.font_cache_statistics(),
+            self.foochive.action_cache_statistics(),
+            self.foochive.animation_cache_statistics(),
+            self.foochive.effect_cache_statistics(),
             &self.audio_engine,
-            &self.action_loader,
-            &self.animation_loader,
-            &self.effect_loader,
         );
     }
 
@@ -2857,7 +3023,7 @@ impl<T: ClientHooks> Client<T> {
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     fn update_entities(
         &mut self,
-        map: &Map,
+        map: &Map<Graphics>,
         currently_playing: bool,
         client_tick: ClientTick,
         #[cfg(feature = "debug")] render_options: &RenderOptions,
@@ -2958,8 +3124,8 @@ impl<T: ClientHooks> Client<T> {
     fn create_point_light_set<'a>(
         point_light_manager: &'a mut PointLightManager,
         point_light_set_buffer: &mut ResourceSetBuffer<LightSourceKey>,
-        map: &Map,
-        effect_holder: &EffectHolder,
+        map: &Map<Graphics>,
+        effect_holder: &EffectHolder<Graphics>,
         current_camera: &dyn Camera,
         lighting_mode: LightingMode,
     ) -> PointLightSet<'a> {
@@ -3331,7 +3497,6 @@ impl<T: ClientHooks> Client<T> {
                 current_camera,
                 point_light_set: &point_light_set,
                 client_state: &self.client_state,
-                library: &self.library,
                 mouse_position: input_report.mouse_position,
                 mouse_target: input_report.mouse_target,
                 screen_size,
@@ -3497,7 +3662,12 @@ impl<T: ClientHooks> Client<T> {
     }
 }
 
-impl<T: ClientHooks> ApplicationHandler for Client<T> {
+impl<Graphics, Foochive, Hooks> ApplicationHandler for Client<Graphics, Foochive, Hooks>
+where
+    Graphics: GraphicsBackend,
+    Foochive: FoochiveTrait<Texture = Graphics::TextureHandle>,
+    Hooks: ClientHooks,
+{
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         // To be as portable as possible, winit recommends to initialize the window and
         // graphics backend after the first resume event is received.
@@ -3651,7 +3821,6 @@ struct MapRenderContext<'a, 'm: 'a> {
     current_camera: &'a (dyn Camera + Send + Sync),
     point_light_set: &'a PointLightSet<'a>,
     client_state: &'a State<ClientState>,
-    library: &'a Library,
     mouse_position: ScreenPosition,
     mouse_target: PickerTarget,
     screen_size: ScreenSize,

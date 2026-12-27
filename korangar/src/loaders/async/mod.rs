@@ -11,9 +11,9 @@ use ragnarok_packets::{ClientTick, EntityId, ItemId, JobId, SkillId, TilePositio
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::graphics::Texture;
-use crate::init_tls_rand;
+use crate::korangar_graphics::GraphicsBackend;
+use crate::loaders::Sprite;
 use crate::loaders::error::LoadError;
-use crate::loaders::{ActionLoader, AnimationLoader, ImageType, MapLoader, ModelLoader, Sprite, SpriteLoader, TextureLoader, VideoLoader};
 use crate::state::skills::{LearnableSkill, SkillTabLayout, SkillTreeLayout};
 #[cfg(feature = "debug")]
 use crate::threads;
@@ -21,6 +21,7 @@ use crate::world::{
     Actions, AnimationData, EntityType, ItemName, ItemNameKey, ItemResource, ItemResourceKey, Library, Map, ResourceMetadata,
     SkillListInformation, SkillListKey, SkillListRequirements, SpriteAnimationState,
 };
+use crate::{FoochiveTrait, ImageType, init_tls_rand};
 
 #[derive(Debug, Clone, Hash, Eq, PartialEq)]
 pub enum LoaderId {
@@ -31,51 +32,52 @@ pub enum LoaderId {
     SkillActions(SkillId),
 }
 
-pub enum LoadableResource {
+pub enum LoadableResource<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     AnimationData(Arc<AnimationData>),
-    ItemSprite { texture: Arc<Texture> },
-    SkillSprite { sprite: Arc<Sprite> },
+    ItemSprite { texture: Graphics::TextureHandle },
+    SkillSprite { sprite: Arc<Sprite<Graphics>> },
     SkillActions { actions: Arc<Actions> },
     Map { map: Arc<Map>, position: Option<TilePosition> },
 }
 
-enum LoadStatus {
+enum LoadStatus<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     Loading,
-    Completed(LoadableResource),
+    Completed(LoadableResource<Graphics>),
     Failed(LoadError),
 }
 
-impl PartialEq for LoadStatus {
+impl<Graphics> PartialEq for LoadStatus<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn eq(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
     }
 }
 
-pub struct AsyncLoader {
-    action_loader: Arc<ActionLoader>,
-    animation_loader: Arc<AnimationLoader>,
-    map_loader: Arc<MapLoader>,
-    model_loader: Arc<ModelLoader>,
-    sprite_loader: Arc<SpriteLoader>,
-    texture_loader: Arc<TextureLoader>,
-    video_loader: Arc<VideoLoader>,
-    library: Arc<Library>,
-    pending_loads: Arc<Mutex<HashMap<LoaderId, LoadStatus>>>,
+// TODO: This should probably not move to korangar-loaders
+pub struct AsyncLoader<Graphics, Foochive>
+where
+    Graphics: GraphicsBackend,
+{
+    foochive: Foochive,
+    pending_loads: Arc<Mutex<HashMap<LoaderId, LoadStatus<Graphics>>>>,
     thread_pool: ThreadPool,
 }
 
-impl AsyncLoader {
+impl<Graphics, Foochive> AsyncLoader<Graphics, Foochive>
+where
+    Graphics: GraphicsBackend,
+    Foochive: FoochiveTrait,
+{
     #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        action_loader: Arc<ActionLoader>,
-        animation_loader: Arc<AnimationLoader>,
-        map_loader: Arc<MapLoader>,
-        model_loader: Arc<ModelLoader>,
-        sprite_loader: Arc<SpriteLoader>,
-        texture_loader: Arc<TextureLoader>,
-        video_loader: Arc<VideoLoader>,
-        library: Arc<Library>,
-    ) -> Self {
+    pub fn new(foochive: Foochive) -> Self {
         let thread_pool = ThreadPoolBuilder::new()
             .thread_name(|number| format!("light task thread pool {number}"))
             .num_threads(1)
@@ -84,14 +86,7 @@ impl AsyncLoader {
             .unwrap();
 
         Self {
-            action_loader,
-            animation_loader,
-            map_loader,
-            model_loader,
-            sprite_loader,
-            texture_loader,
-            video_loader,
-            library,
+            foochive,
             pending_loads: Arc::new(Mutex::new(HashMap::new())),
             thread_pool,
         }
@@ -103,21 +98,19 @@ impl AsyncLoader {
         entity_id: EntityId,
         entity_type: EntityType,
         entity_part_files: Vec<String>,
-    ) -> Option<Arc<AnimationData>> {
-        match self.animation_loader.get(&entity_part_files) {
+    ) -> Option<Arc<AnimationData<Graphics>>> {
+        match self.foochive.get_animation(&entity_part_files) {
             Some(animation_data) => Some(animation_data),
             None => {
-                let sprite_loader = self.sprite_loader.clone();
-                let action_loader = self.action_loader.clone();
-                let animation_loader = self.animation_loader.clone();
+                let foochive = self.foochive.clone();
 
                 self.request_load(LoaderId::AnimationData(entity_id), move || {
                     #[cfg(feature = "debug")]
                     let _load_measurement = Profiler::start_measurement("animation data load");
 
-                    let animation_data = match animation_loader.get(&entity_part_files) {
+                    let animation_data = match foochive.get_animation(&entity_part_files) {
                         Some(animation_data) => animation_data,
-                        None => animation_loader.load(&sprite_loader, &action_loader, entity_type, &entity_part_files)?,
+                        None => foochive.load_animation(entity_type, &entity_part_files)?,
                     };
                     Ok(LoadableResource::AnimationData(animation_data))
                 });
@@ -128,21 +121,21 @@ impl AsyncLoader {
     }
 
     #[must_use]
-    pub fn request_skill_sprite_load(&self, skill_id: SkillId, path: &str) -> Option<Arc<Sprite>> {
+    pub fn request_skill_sprite_load(&self, skill_id: SkillId, path: &str) -> Option<Arc<Sprite<Graphics>>> {
         let sprite_path = format!("{path}.spr");
 
-        match self.sprite_loader.get(&sprite_path) {
+        match self.foochive.get_sprite(&sprite_path) {
             Some(sprite) => Some(sprite),
             None => {
-                let sprite_loader = self.sprite_loader.clone();
+                let foochive = self.foochive.clone();
 
                 self.request_load(LoaderId::SkillSprite(skill_id), move || {
                     #[cfg(feature = "debug")]
                     let _load_measurement = Profiler::start_measurement("skill sprite load");
 
-                    let sprite = match sprite_loader.get(&sprite_path) {
+                    let sprite = match foochive.get(&sprite_path) {
                         Some(sprite) => sprite,
-                        None => sprite_loader.load(&sprite_path)?,
+                        None => foochive.load_sprite(&sprite_path)?,
                     };
                     Ok(LoadableResource::SkillSprite { sprite })
                 });
@@ -156,18 +149,18 @@ impl AsyncLoader {
     pub fn request_skill_actions_load(&self, skill_id: SkillId, path: &str) -> Option<Arc<Actions>> {
         let actions_path = format!("{path}.act");
 
-        match self.action_loader.get(&actions_path) {
+        match self.foochive.get(&actions_path) {
             Some(actions) => Some(actions),
             None => {
-                let action_loader = self.action_loader.clone();
+                let foochive = self.foochive.clone();
 
                 self.request_load(LoaderId::SkillActions(skill_id), move || {
                     #[cfg(feature = "debug")]
                     let _load_measurement = Profiler::start_measurement("skill actions load");
 
-                    let actions = match action_loader.get(&actions_path) {
+                    let actions = match foochive.get_action(&actions_path) {
                         Some(actions) => actions,
-                        None => action_loader.load(&actions_path)?,
+                        None => foochive.load_action(&actions_path)?,
                     };
                     Ok(LoadableResource::SkillActions { actions })
                 });
@@ -178,20 +171,20 @@ impl AsyncLoader {
     }
 
     #[must_use]
-    pub fn request_item_sprite_load(&self, item_id: ItemId, path: &str, image_type: ImageType) -> Option<Arc<Texture>> {
-        match self.texture_loader.get(path, image_type) {
+    pub fn request_item_sprite_load(&self, item_id: ItemId, path: &str, image_type: ImageType) -> Option<Graphics::TextureHandle> {
+        match self.foochive.get_texture(path, image_type) {
             Some(texture) => Some(texture),
             None => {
-                let texture_loader = self.texture_loader.clone();
+                let foochive = self.foochive.clone();
                 let path = path.to_string();
 
                 self.request_load(LoaderId::ItemSprite(item_id), move || {
                     #[cfg(feature = "debug")]
                     let _load_measurement = Profiler::start_measurement("item sprite load");
 
-                    let texture = match texture_loader.get(&path, image_type) {
-                        None => texture_loader.load(&path, image_type)?,
+                    let texture = match foochive.get_texture(&path, image_type) {
                         Some(texture) => texture,
+                        None => foochive.load_texture(&path, image_type)?,
                     };
                     Ok(LoadableResource::ItemSprite { texture })
                 });
@@ -201,7 +194,7 @@ impl AsyncLoader {
         }
     }
 
-    pub fn request_inventory_item_metadata_load(&self, item: InventoryItem<NoMetadata>) -> InventoryItem<ResourceMetadata> {
+    pub fn request_inventory_item_metadata_load(&self, item: InventoryItem<NoMetadata>) -> InventoryItem<ResourceMetadata<Graphics>> {
         let is_identified = item.is_identified();
 
         let resource_name = self.library.get::<ItemResource>(ItemResourceKey {
@@ -223,7 +216,7 @@ impl AsyncLoader {
         InventoryItem { metadata, ..item }
     }
 
-    pub fn request_shop_item_metadata_load(&self, item: ShopItem<NoMetadata>) -> ShopItem<ResourceMetadata> {
+    pub fn request_shop_item_metadata_load(&self, item: ShopItem<NoMetadata>) -> ShopItem<ResourceMetadata<Graphics>> {
         let resource_name = self.library.get::<ItemResource>(ItemResourceKey {
             item_id: item.item_id,
             is_identified: true,
@@ -267,7 +260,7 @@ impl AsyncLoader {
     }
 
     pub fn request_map_load(&self, map_name: String, position: Option<TilePosition>) {
-        match self.map_loader.get(&map_name) {
+        match self.foochive.get_map(&map_name) {
             Some(map) => {
                 self.pending_loads.lock().unwrap().insert(
                     LoaderId::Map(map_name.clone()),
@@ -275,16 +268,12 @@ impl AsyncLoader {
                 );
             }
             None => {
-                let map_loader = self.map_loader.clone();
-                let model_loader = self.model_loader.clone();
-                let texture_loader = self.texture_loader.clone();
-                let video_loader = self.video_loader.clone();
-                let library = self.library.clone();
+                let foochive = self.foochive.clone();
 
                 self.request_load(LoaderId::Map(map_name.clone()), move || {
                     #[cfg(feature = "debug")]
                     let _load_measurement = Profiler::start_measurement("map load");
-                    let map = map_loader.load(map_name, &model_loader, texture_loader, video_loader.clone(), &library)?;
+                    let map = foochive.load_map(map_name)?;
                     Ok(LoadableResource::Map { map, position })
                 });
             }
@@ -341,7 +330,7 @@ impl AsyncLoader {
         });
     }
 
-    pub fn take_completed(&self) -> impl Iterator<Item = (LoaderId, LoadableResource)> + '_ {
+    pub fn take_completed(&self) -> impl Iterator<Item = (LoaderId, LoadableResource<Graphics>)> + '_ {
         std::iter::from_fn({
             let pending_loads = Arc::clone(&self.pending_loads);
 

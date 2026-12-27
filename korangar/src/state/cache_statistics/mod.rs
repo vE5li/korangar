@@ -25,6 +25,7 @@ pub struct CacheStatistics {
 }
 
 impl CacheStatistics {
+    // FIX: Not sure how to cleanly do this yet
     #[allow(clippy::too_many_arguments)]
     pub fn update(
         &mut self,

@@ -7,6 +7,8 @@ use rust_state::RustState;
 
 use crate::FadeDirection;
 use crate::graphics::EntityInstruction;
+use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_loaders::FoochiveTrait;
 use crate::loaders::GAT_TILE_SIZE;
 use crate::state::ClientState;
 use crate::world::{AnimationData, AnimationState, Camera, EntityType, FadeState, ItemResource, ItemResourceKey, Library, Map};
@@ -28,15 +30,15 @@ pub struct GroundItem {
     #[hidden_element]
     animation_state: AnimationState,
     #[hidden_element]
-    animation_data: Option<Arc<AnimationData>>,
+    animation_data_lookup: Option<AnimationLookup>,
     #[hidden_element]
     fade_state: FadeState,
 }
 
 impl GroundItem {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        map: &Map,
+    pub fn new<Graphics>(
+        map: &Map<Graphics>,
         item_id: ItemId,
         entity_id: EntityId,
         is_identified: bool,
@@ -45,7 +47,10 @@ impl GroundItem {
         x_offset: u8,
         y_offset: u8,
         client_tick: ClientTick,
-    ) -> Option<Self> {
+    ) -> Option<Self>
+    where
+        Graphics: GraphicsBackend,
+    {
         const SUBTILE_DIVISOR: f32 = 12.0;
 
         let mut world_position = map.get_world_position(tile_position)?;
@@ -61,7 +66,7 @@ impl GroundItem {
             tile_position,
             world_position,
             animation_state: AnimationState::new(EntityType::Npc, client_tick),
-            animation_data: None,
+            animation_data_lookup: None,
             fade_state: FadeState::new(FADE_IN_DURATION_MS, client_tick),
         })
     }
@@ -85,8 +90,18 @@ impl GroundItem {
         self.fade_state.is_done_fading_out(client_tick)
     }
 
-    pub fn render(&self, instructions: &mut Vec<EntityInstruction>, camera: &dyn Camera, client_tick: ClientTick) {
-        if let Some(animation_data) = self.animation_data.as_ref() {
+    pub fn render<Graphics>(
+        &self,
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
+        render_resource_table: RenderResourceTable<Graphics>,
+        camera: &dyn Camera,
+        client_tick: ClientTick,
+    ) where
+        Graphics: GraphicsBackend,
+    {
+        if let Some(animation_data_lookup) = self.animation_data_lookup {
+            let animation_data = render_resource_table.get_animation_data(animation_data_lookup);
+
             animation_data.render(
                 instructions,
                 camera,
@@ -113,8 +128,8 @@ impl GroundItem {
         self.animation_data = Some(animation_data);
     }
 
-    pub fn get_entity_part_files(&self, library: &Library) -> Vec<String> {
-        let resource_name = library.get::<ItemResource>(ItemResourceKey {
+    pub fn get_entity_part_files(&self, foochive: &impl FoochiveTrait) -> Vec<String> {
+        let resource_name = foochive.get_library_foo::<ItemResource>(ItemResourceKey {
             item_id: self.item_id,
             is_identified: self.is_identified,
         });

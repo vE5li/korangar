@@ -5,14 +5,21 @@ use korangar_interface::application::Position;
 use wgpu::BlendFactor;
 
 use crate::graphics::{Color, EffectInstruction, ScreenPosition, ScreenSize, Texture};
+use crate::korangar_graphics::GraphicsBackend;
 use crate::world::Camera;
 
-pub struct EffectRenderer {
-    instructions: Vec<EffectInstruction>,
+pub struct EffectRenderer<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    instructions: Vec<EffectInstruction<Graphics>>,
     window_size: ScreenSize,
 }
 
-impl EffectRenderer {
+impl<Graphics> EffectRenderer<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub fn new(window_size: ScreenSize) -> Self {
         Self {
             instructions: Vec::default(),
@@ -24,7 +31,7 @@ impl EffectRenderer {
         self.instructions.clear();
     }
 
-    pub fn get_instructions(&self) -> &[EffectInstruction] {
+    pub fn get_instructions(&self) -> &[EffectInstruction<Graphics>] {
         self.instructions.as_ref()
     }
 
@@ -37,13 +44,15 @@ impl EffectRenderer {
         &mut self,
         camera: &dyn Camera,
         position: Point3<f32>,
-        texture: Arc<Texture>,
+        texture: Graphics::TextureHandle,
         corner_screen_position: [Vector2<f32>; 4],
         texture_coordinates: [Vector2<f32>; 4],
         offset: Vector2<f32>,
         angle: Rad<f32>,
         color: Color,
+        // FIX: This should be Graphics::BlendFactor
         source_blend_factor: BlendFactor,
+        // FIX: This should be Graphics::BlendFactor
         destination_blend_factor: BlendFactor,
     ) {
         const EFFECT_ORIGIN: Vector2<f32> = Vector2::new(319.0, 291.0);

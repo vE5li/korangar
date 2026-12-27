@@ -23,7 +23,8 @@ use wgpu::{BufferUsages, Device, Queue};
 use self::vertices::{generate_tile_vertices, ground_vertices};
 use self::water_plane::generate_water_plane;
 use super::error::LoadError;
-use crate::graphics::{BindlessSupport, Buffer, ModelVertex, TextureSet};
+use crate::graphics::{self, BindlessSupport, Buffer, ModelVertex, TextureSet};
+use crate::korangar_graphics::GraphicsBackend;
 use crate::loaders::{GameFileLoader, ModelLoader, TextureLoader, TextureSetBuilder, VideoLoader, split_mesh_by_texture};
 use crate::world::{Library, LightSourceKey, Lighting, MapSkyData, Model, SubMesh, Video};
 use crate::{EffectSourceExt, LightSourceExt, Map, Object, ObjectKey, SoundSourceExt};
@@ -47,26 +48,29 @@ fn assert_byte_reader_empty(mut byte_reader: ByteReader, file_name: &str) {
     }
 }
 
-pub struct MapLoader {
-    device: Device,
-    queue: Queue,
+pub struct MapLoader<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    graphics: Graphics,
     game_file_loader: Arc<GameFileLoader>,
     audio_engine: Arc<AudioEngine<GameFileLoader>>,
     bindless_support: BindlessSupport,
-    cache: Mutex<SimpleCache<String, Arc<Map>>>,
+    cache: Mutex<SimpleCache<String, Arc<Map<Graphics>>>>,
 }
 
-impl MapLoader {
+impl<Graphics> MapLoader<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub fn new(
-        device: Device,
-        queue: Queue,
+        graphics: Graphics,
         game_file_loader: Arc<GameFileLoader>,
         audio_engine: Arc<AudioEngine<GameFileLoader>>,
         bindless_support: BindlessSupport,
     ) -> Self {
         Self {
-            device,
-            queue,
+            graphics,
             game_file_loader,
             audio_engine,
             bindless_support,
@@ -88,21 +92,9 @@ impl MapLoader {
         texture_set_builder: TextureSetBuilder,
         model_vertices: Vec<ModelVertex>,
         model_indices: Vec<u32>,
-    ) -> BufferAndTextures {
-        let vertex_buffer = Arc::new(create_vertex_buffer(
-            &self.device,
-            &self.queue,
-            resource_file,
-            "map vertices",
-            &model_vertices,
-        ));
-        let index_buffer = Arc::new(create_index_buffer(
-            &self.device,
-            &self.queue,
-            resource_file,
-            "map indices",
-            &model_indices,
-        ));
+    ) -> BufferAndTextures<Graphics> {
+        let vertex_buffer = Arc::new(self.graphics.create_vertex_buffer(resource_file, "map vertices", &model_vertices));
+        let index_buffer = Arc::new(self.graphics.create_index_buffer(resource_file, "map indices", &model_indices));
         let (texture_set, videos) = texture_set_builder.build();
         let texture_set = Arc::new(texture_set);
         let videos = Mutex::new(videos);
@@ -119,10 +111,10 @@ impl MapLoader {
         &self,
         resource_file: String,
         model_loader: &ModelLoader,
-        texture_loader: Arc<TextureLoader>,
+        texture_loader: Arc<TextureLoader<Graphics>>,
         video_loader: Arc<VideoLoader>,
         library: &Library,
-    ) -> Result<Arc<Map>, LoadError> {
+    ) -> Result<Arc<Map<Graphics>>, LoadError> {
         #[cfg(feature = "debug")]
         let timer = Timer::new_dynamic(format!("load map from {}", &resource_file));
 
@@ -153,8 +145,7 @@ impl MapLoader {
 
         // TODO: NHA Support reading water planes from GND files (version >= 2.6).
         let water_plane = generate_water_plane(
-            &self.device,
-            &self.queue,
+            &self.graphics,
             &resource_file,
             &texture_loader,
             &ground_data,
@@ -201,41 +192,19 @@ impl MapLoader {
         };
 
         #[cfg(feature = "debug")]
-        let tile_vertex_buffer = Arc::new(create_vertex_buffer(
-            &self.device,
-            &self.queue,
-            &resource_file,
-            "tile vertex",
-            &tile_vertices,
-        ));
+        let tile_vertex_buffer = Arc::new(self.graphics.create_vertex_buffer(&resource_file, "tile vertex", &tile_vertices));
 
         #[cfg(feature = "debug")]
-        let tile_index_buffer = Arc::new(create_index_buffer(
-            &self.device,
-            &self.queue,
-            &resource_file,
-            "tile index ",
-            &tile_indices,
-        ));
+        let tile_index_buffer = Arc::new(self.graphics.create_index_buffer(&resource_file, "tile index ", &tile_indices));
 
         let tile_picker_vertex_buffer = (!tile_picker_vertices.is_empty()).then(|| {
-            create_vertex_buffer(
-                &self.device,
-                &self.queue,
-                &resource_file,
-                "tile picker vertex",
-                &tile_picker_vertices,
-            )
+            self.graphics
+                .create_vertex_buffer(&resource_file, "tile picker vertex", &tile_picker_vertices)
         });
 
         let tile_picker_index_buffer = (!tile_picker_indices.is_empty()).then(|| {
-            create_index_buffer(
-                &self.device,
-                &self.queue,
-                &resource_file,
-                "tile picker index",
-                &tile_picker_indices,
-            )
+            self.graphics
+                .create_index_buffer(&resource_file, "tile picker index", &tile_picker_indices)
         });
 
         apply_map_offset(&ground_data, &mut map_data.resources);
@@ -355,17 +324,20 @@ impl MapLoader {
         Ok(map)
     }
 
-    pub fn get(&self, resource_file: &str) -> Option<Arc<Map>> {
+    pub fn get(&self, resource_file: &str) -> Option<Arc<Map<Graphics>>> {
         let mut lock = self.cache.lock().unwrap();
         lock.get(resource_file).cloned()
     }
 }
 
-struct BufferAndTextures {
-    vertex_buffer: Arc<Buffer<ModelVertex>>,
-    index_buffer: Arc<Buffer<u32>>,
-    texture_set: Arc<TextureSet>,
-    videos: Mutex<Vec<Video>>,
+struct BufferAndTextures<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
+    vertex_buffer: Arc<Graphics::Buffer<ModelVertex>>,
+    index_buffer: Arc<Graphics::Buffer<u32>>,
+    texture_set: Arc<Graphics::TextureSet>,
+    videos: Mutex<Vec<Video<Graphics>>>,
 }
 
 /// We shift the map resources, so that the world coordinate system's origin has
@@ -402,24 +374,4 @@ fn parse_generic_data<Data: FromBytes>(resource_file: &str, game_file_loader: &G
     assert_byte_reader_empty(byte_reader, resource_file);
 
     Ok(data)
-}
-
-fn create_vertex_buffer<T: Pod>(device: &Device, queue: &Queue, resource: &str, label: &str, vertices: &[T]) -> Buffer<T> {
-    Buffer::with_data(
-        device,
-        queue,
-        format!("{resource} {label}"),
-        BufferUsages::COPY_DST | BufferUsages::VERTEX,
-        vertices,
-    )
-}
-
-fn create_index_buffer(device: &Device, queue: &Queue, resource: &str, label: &str, indices: &[u32]) -> Buffer<u32> {
-    Buffer::with_data(
-        device,
-        queue,
-        format!("{resource} {label}"),
-        BufferUsages::COPY_DST | BufferUsages::INDEX,
-        indices,
-    )
 }

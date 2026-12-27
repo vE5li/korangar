@@ -6,6 +6,7 @@ use cgmath::Point3;
 use cgmath::{EuclideanSpace, Vector2};
 
 use crate::graphics::{Color, RectangleInstruction, ScreenClip, ScreenPosition, ScreenSize, Texture};
+use crate::korangar_graphics::GraphicsBackend;
 use crate::loaders::{FontLoader, FontSize, GLYPH_PADDING, GlyphInstruction, Scaling, TEXT_SHADOW_RADIUS};
 #[cfg(feature = "debug")]
 use crate::loaders::{ImageType, TextureLoader};
@@ -26,7 +27,10 @@ pub enum AlignHorizontal {
 
 /// Renders the in-game interface (like the FPS counter, the mouse pointer or
 /// the health bars).
-pub struct GameInterfaceRenderer {
+pub struct GameInterfaceRenderer<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     instructions: RefCell<Vec<RectangleInstruction>>,
     glyphs: RefCell<Vec<GlyphInstruction>>,
     font_loader: Arc<FontLoader>,
@@ -34,23 +38,26 @@ pub struct GameInterfaceRenderer {
     scaling: Scaling,
     highlight_color: Color,
     #[cfg(feature = "debug")]
-    object_marker_texture: Arc<Texture>,
+    object_marker_texture: Graphics::TextureHandle,
     #[cfg(feature = "debug")]
-    light_source_marker_texture: Arc<Texture>,
+    light_source_marker_texture: Graphics::TextureHandle,
     #[cfg(feature = "debug")]
-    sound_source_marker_texture: Arc<Texture>,
+    sound_source_marker_texture: Graphics::TextureHandle,
     #[cfg(feature = "debug")]
-    effect_source_marker_texture: Arc<Texture>,
+    effect_source_marker_texture: Graphics::TextureHandle,
     #[cfg(feature = "debug")]
-    entity_marker_texture: Arc<Texture>,
+    entity_marker_texture: Graphics::TextureHandle,
     #[cfg(feature = "debug")]
-    shadow_marker_texture: Arc<Texture>,
+    shadow_marker_texture: Graphics::TextureHandle,
 }
 
-impl SpriteRenderer for GameInterfaceRenderer {
+impl<Graphics> SpriteRenderer<Graphics> for GameInterfaceRenderer<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn render_sprite(
         &self,
-        texture: Arc<Texture>,
+        texture: Graphics::TextureHandle,
         position: ScreenPosition,
         size: ScreenSize,
         _screen_clip: ScreenClip,
@@ -62,7 +69,7 @@ impl SpriteRenderer for GameInterfaceRenderer {
 
     fn render_sdf(
         &self,
-        texture: Arc<Texture>,
+        texture: Graphics::TextureHandle,
         screen_position: ScreenPosition,
         screen_size: ScreenSize,
         _screen_clip: ScreenClip,
@@ -92,12 +99,16 @@ impl SpriteRenderer for GameInterfaceRenderer {
     }
 }
 
-impl GameInterfaceRenderer {
+impl<Graphics> GameInterfaceRenderer<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     pub fn new(
         window_size: ScreenSize,
         scaling: Scaling,
+        // TODO: Needs to be foochive
         font_loader: Arc<FontLoader>,
-        #[cfg(feature = "debug")] texture_loader: &TextureLoader,
+        #[cfg(feature = "debug")] texture_loader: &TextureLoader<Graphics>,
     ) -> Self {
         let instructions = RefCell::new(Vec::new());
         let glyphs = RefCell::new(Vec::new());
@@ -164,7 +175,7 @@ impl GameInterfaceRenderer {
         self.instructions.borrow_mut().clear();
     }
 
-    pub fn get_instructions(&self) -> Ref<'_, Vec<RectangleInstruction>> {
+    pub fn get_instructions(&self) -> Ref<'_, Vec<RectangleInstruction<Graphics>>> {
         self.instructions.borrow()
     }
 
@@ -271,7 +282,7 @@ impl GameInterfaceRenderer {
     #[allow(clippy::too_many_arguments)]
     fn render_indexed(
         &self,
-        texture: Arc<Texture>,
+        texture: Graphics::TextureHandle,
         screen_position: ScreenPosition,
         screen_size: ScreenSize,
         color: Color,
@@ -308,7 +319,10 @@ impl GameInterfaceRenderer {
 }
 
 #[cfg(feature = "debug")]
-impl MarkerRenderer for GameInterfaceRenderer {
+impl<Graphics> MarkerRenderer for GameInterfaceRenderer<Graphics>
+where
+    Graphics: GraphicsBackend,
+{
     fn render_marker(&mut self, camera: &dyn Camera, marker_identifier: MarkerIdentifier, position: Point3<f32>, hovered: bool) {
         let (top_left_position, bottom_right_position) = camera.billboard_coordinates(position, MarkerIdentifier::SIZE);
 

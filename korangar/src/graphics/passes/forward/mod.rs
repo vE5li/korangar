@@ -29,7 +29,7 @@ impl RenderPassContext<{ BindGroupCount::Two }, { ColorAttachmentCount::Three },
 {
     type PassData<'data> = Option<()>;
 
-    fn new(_device: &Device, _queue: &Queue, _texture_loader: &TextureLoader, global_context: &GlobalContext) -> Self {
+    fn new(_device: &Device, _queue: &Queue, global_context: &GlobalContext) -> Self {
         let color_texture_format = global_context.forward_color_texture.get_format();
         let accumulation_texture_format = global_context.forward_accumulation_texture.get_format();
         let revealage_texture_format = global_context.forward_revealage_texture.get_format();

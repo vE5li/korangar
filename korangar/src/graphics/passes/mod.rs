@@ -54,7 +54,7 @@ pub(crate) trait RenderPassContext<const BIND: BindGroupCount, const COLOR: Colo
     type PassData<'data>;
 
     /// Creates a new render pass context.
-    fn new(device: &Device, queue: &Queue, texture_loader: &TextureLoader, global_context: &GlobalContext) -> Self;
+    fn new(device: &Device, queue: &Queue, global_context: &GlobalContext) -> Self;
 
     /// Crates a render new pass.
     fn create_pass<'encoder>(

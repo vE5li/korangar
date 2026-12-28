@@ -7,7 +7,7 @@ use rust_state::RustState;
 
 use crate::FadeDirection;
 use crate::graphics::EntityInstruction;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::korangar_loaders::FoochiveTrait;
 use crate::loaders::GAT_TILE_SIZE;
 use crate::state::ClientState;
@@ -49,7 +49,7 @@ impl GroundItem {
         client_tick: ClientTick,
     ) -> Option<Self>
     where
-        Graphics: GraphicsBackend,
+        Graphics: GraphicsEngine,
     {
         const SUBTILE_DIVISOR: f32 = 12.0;
 
@@ -97,7 +97,7 @@ impl GroundItem {
         camera: &dyn Camera,
         client_tick: ClientTick,
     ) where
-        Graphics: GraphicsBackend,
+        Graphics: GraphicsEngine,
     {
         if let Some(animation_data_lookup) = self.animation_data_lookup {
             let animation_data = render_resource_table.get_animation_data(animation_data_lookup);

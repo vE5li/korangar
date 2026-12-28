@@ -19,7 +19,7 @@ use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{
     BindlessSupport, Buffer, Capabilities, GlobalContext, ModelBatch, ModelVertex, Msaa, Prepare, RenderInstruction, Texture, TextureSet,
 };
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "forward model";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -228,7 +228,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAtt
 
         fn process_batches(
             pass: &mut RenderPass<'_>,
-            batches: &[ModelBatch<KorangarGraphicsBackend>],
+            batches: &[ModelBatch<KorangarGraphicsEngine>],
             draw_data: &ModelBatchDrawData,
             command_buffer: &Buffer<DrawIndexedIndirectArgs>,
             multi_draw_indirect_support: bool,
@@ -359,7 +359,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAtt
 }
 
 impl Prepare for ForwardModelDrawer {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         let draw_count = instructions.models.len();
 
         if draw_count == 0 {

@@ -15,7 +15,7 @@ use crate::graphics::passes::{
 };
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{BindlessSupport, Buffer, Capabilities, GlobalContext, ModelVertex, Prepare, RenderInstruction, Texture, TextureSet};
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "point shadow model";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -217,7 +217,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for PointShadowModelDrawer {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         let draw_count = instructions.point_shadow_models.len();
 
         if draw_count == 0 {

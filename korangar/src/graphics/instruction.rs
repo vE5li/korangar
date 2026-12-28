@@ -11,14 +11,14 @@ use super::vertices::ModelVertex;
 use super::{Buffer, ShadowDetail, ShadowMethod, SlugFont, Texture, TextureSet, TileVertex, WaterVertex};
 use crate::TextureHandle;
 use crate::graphics::{CornerDiameter, ScreenClip, ScreenPosition, ScreenSize, ShadowPadding};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 #[cfg(feature = "debug")]
 use crate::world::MarkerIdentifier;
 
 #[derive(Default)]
 pub struct RenderInstruction<'a, Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub show_interface: bool,
     pub picker_position: ScreenPosition,
@@ -94,7 +94,7 @@ impl Default for Uniforms {
 #[derive(Clone, Debug)]
 pub struct WaterInstruction<'a, Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     // TODO: Why is this a ref and the others are owned?
     pub water_texture: &'a Graphics::Texture,
@@ -161,7 +161,7 @@ pub struct PointLightInstruction {
 #[derive(Clone, Debug)]
 pub struct PointLightWithShadowInstruction<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub view_projection_matrices: [Matrix4<f32>; 6],
     pub view_matrices: [Matrix4<f32>; 6],
@@ -184,7 +184,7 @@ where
 #[derive(Clone, Debug)]
 pub enum RectangleInstruction<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     Solid {
         screen_position: ScreenPosition,
@@ -278,7 +278,7 @@ pub struct IndicatorInstruction {
 
 pub struct ModelBatch<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub offset: usize,
     pub count: usize,
@@ -301,7 +301,7 @@ pub struct ModelInstruction {
 #[derive(Clone, Debug)]
 pub struct EntityInstruction<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub world: Matrix4<f32>,
     pub frame_part_transform: Matrix4<f32>,
@@ -322,7 +322,7 @@ where
 #[derive(Clone, Debug)]
 pub struct EffectInstruction<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub top_left: ScreenPosition,
     pub bottom_left: ScreenPosition,

@@ -11,7 +11,7 @@ use korangar_interface::layout::{ClipId, Icon, WindowLayout};
 use crate::graphics::{
     Color, CornerDiameter, InterfaceRectangleInstruction, ScreenClip, ScreenPosition, ScreenSize, ShadowPadding, Texture,
 };
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::{FontLoader, FontSize, GLYPH_PADDING, GlyphInstruction, ImageType, OverflowBehavior, Sprite, TextureLoader};
 use crate::renderer::SpriteRenderer;
 use crate::state::ClientState;

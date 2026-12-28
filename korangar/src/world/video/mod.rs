@@ -4,11 +4,11 @@ use korangar_video::{Decoder, Error, Picture};
 use wgpu::{Extent3d, Queue, TexelCopyBufferLayout, TexelCopyTextureInfo};
 
 use crate::graphics::Texture;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 
 pub struct Video<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     width: u32,
     height: u32,
@@ -31,7 +31,7 @@ pub struct VideoFrame {
 
 impl<Graphics> Video<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(width: u32, height: u32, timescale: f64, frames: Vec<VideoFrame>, texture: Graphics::Texture) -> Self {
         Self {

@@ -1,5 +1,4 @@
 use wgpu::util::StagingBelt;
-use crate::korangar_graphics::KorangarGraphicsBackend;
 use wgpu::{
     BindGroup, BlendState, ColorTargetState, ColorWrites, CommandEncoder, Device, FragmentState, MultisampleState,
     PipelineCompilationOptions, PipelineLayoutDescriptor, PrimitiveState, Queue, RenderPass, RenderPipeline, RenderPipelineDescriptor,
@@ -12,6 +11,7 @@ use crate::graphics::passes::{
 use crate::graphics::settings::RenderOptions;
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{Capabilities, GlobalContext, Prepare, RenderInstruction};
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "debug buffer";
 
@@ -93,7 +93,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for DebugBufferDrawer {
-    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         /* Nothing to do */
     }
 

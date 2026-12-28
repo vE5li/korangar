@@ -206,7 +206,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for PointShadowEntityDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         let draw_count = instructions.point_shadow_entities.len();
 
         if draw_count == 0 {

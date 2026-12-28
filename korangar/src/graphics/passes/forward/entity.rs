@@ -19,7 +19,7 @@ use crate::graphics::passes::{
 };
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{BindlessSupport, Buffer, Capabilities, EntityInstruction, GlobalContext, Prepare, RenderInstruction, Texture};
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "forward entity";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -234,7 +234,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAtt
 }
 
 impl Prepare for ForwardEntityDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         self.draw_count = instructions.entities.len();
 
         if self.draw_count == 0 {

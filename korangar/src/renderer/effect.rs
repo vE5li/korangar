@@ -5,12 +5,12 @@ use korangar_interface::application::Position;
 use wgpu::BlendFactor;
 
 use crate::graphics::{Color, EffectInstruction, ScreenPosition, ScreenSize, Texture};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::world::Camera;
 
 pub struct EffectRenderer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     instructions: Vec<EffectInstruction<Graphics>>,
     window_size: ScreenSize,
@@ -18,7 +18,7 @@ where
 
 impl<Graphics> EffectRenderer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(window_size: ScreenSize) -> Self {
         Self {

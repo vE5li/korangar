@@ -107,7 +107,7 @@ use crate::input::{InputEvent, InputReport, InputSystem};
 use crate::interface::cursor::{MouseCursor, MouseCursorState};
 use crate::interface::resource::{ItemSource, SkillSource};
 use crate::interface::windows::*;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::korangar_loaders::{FoochiveTrait, KorangarFoochive};
 use crate::loaders::*;
 #[cfg(feature = "debug")]
@@ -349,7 +349,7 @@ pub mod korangar_graphics {
     use crate::graphics::*;
     use crate::renderer::{EffectRenderer, GameInterfaceRenderer, InterfaceRenderer};
 
-    pub trait GraphicsBackend {
+    pub trait GraphicsEngine {
         type Texture: Clone;
         type TextureSet: Clone;
         type Buffer<T>: Clone;
@@ -368,7 +368,7 @@ pub mod korangar_graphics {
     pub struct TestGraphicsFoo;
 
     // FIX: Move to test crate.
-    impl GraphicsBackend for TestGraphicsFoo {
+    impl GraphicsEngine for TestGraphicsFoo {
         type Buffer<T> = PhantomData<T>;
         type Frame = ();
         type Texture = ();
@@ -389,12 +389,15 @@ pub mod korangar_graphics {
         fn render_next_frame(&mut self, _frame: Self::Frame, _render_instruction: RenderInstruction<Self>);
     }
 
-    pub struct KorangarGraphicsBackend {
+    // FIX: I think that this struct already exists and is the `WgpuGraphicsEngine`.
+    // It should likely implement the `GraphicsEngine` trait and this should be
+    // removed.
+    pub struct KorangarGraphicsEngine {
         device: Device,
         queue: Queue,
     }
 
-    impl GraphicsBackend for KorangarGraphicsBackend {
+    impl GraphicsEngine for KorangarGraphicsEngine {
         type Buffer<T> = Arc<crate::graphics::Buffer<T>>;
         type Frame = SurfaceTexture;
         type Texture = Arc<Texture>;
@@ -422,13 +425,13 @@ pub mod korangar_graphics {
 
         fn wait_for_next_frame(&mut self) -> Option<Self::Frame> {
             // FIX: Call this on the graphics engine. Perhaps this entire function should be
-            // a separate trait from the GraphicsBackend?
+            // a separate trait from the GraphicsEngine?
             todo!();
         }
 
         fn render_next_frame(&mut self, frame: Self::Frame, render_instruction: RenderInstruction<Self>) {
             // FIX: Call this on the graphics engine. Perhaps this entire function should be
-            // a separate trait from the GraphicsBackend?
+            // a separate trait from the GraphicsEngine?
             todo!();
         }
     }
@@ -444,7 +447,7 @@ pub struct SpriteHandle(usize);
 // erased pointer to the resource in the handle.
 pub struct RenderResourceTable<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     // FIX: Obviously this needs a better way to look up.
     textures: Vec<Graphics::Texture>,
@@ -452,10 +455,9 @@ where
 
 impl<Graphics> RenderResourceTable<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
-    // TODO: Rename lookup.
-    pub fn get_texture(&self, lookup: &TextureHandle) -> Graphics::Texture {
+    pub fn get_texture(&self, texture_handle: &TextureHandle) -> Graphics::Texture {
         todo!()
     }
 
@@ -467,11 +469,13 @@ where
 
 pub struct Client<Graphics, Foochive, Hooks>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     foochive: Arc<Foochive>,
 
-    interface_renderer: InterfaceRenderer<Graphics>,
+    /// This field needs to remain non-generic to not make the [`ClientState`]
+    /// generic too.
+    interface_renderer: InterfaceRenderer,
     bottom_interface_renderer: GameInterfaceRenderer<Graphics>,
     middle_interface_renderer: GameInterfaceRenderer<Graphics>,
     top_interface_renderer: GameInterfaceRenderer<Graphics>,
@@ -552,8 +556,9 @@ where
     audio_engine: Arc<AudioEngine<GameFileLoader>>,
     active_interface_settings: InterfaceSettings,
     active_graphics_settings: GraphicsSettings,
-    // FIX: This should be a generic instead of GraphicsEngine hardcoded. That way we can abstract over
+    // FIX: I Think this should *be* the `Graphics` generic
     graphics_engine: WgpuGraphicsEngine<Foochive>,
+
     queue: Queue,
     #[cfg(feature = "debug")]
     device: Device,
@@ -567,7 +572,7 @@ where
 
 impl<Graphics, Foochive, Hooks> Client<Graphics, Foochive, Hooks>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
     Foochive: FoochiveTrait<Texture = Graphics::Texture>,
     Hooks: ClientHooks,
 {
@@ -3675,7 +3680,7 @@ where
 
 impl<Graphics, Foochive, Hooks> ApplicationHandler for Client<Graphics, Foochive, Hooks>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
     Foochive: FoochiveTrait<Texture = Graphics::Texture>,
     Hooks: ClientHooks,
 {
@@ -3829,7 +3834,7 @@ where
 /// they can be passed as a single `self` argument.
 struct MapRenderContext<'a, 'm: 'a, Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     map: &'m Map<Graphics>,
     current_camera: &'a (dyn Camera + Send + Sync),
@@ -3896,7 +3901,7 @@ where
 
 impl<'a, 'm: 'a, Graphics> MapRenderContext<'a, 'm, Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     #[inline(always)]
     #[cfg(feature = "debug")]

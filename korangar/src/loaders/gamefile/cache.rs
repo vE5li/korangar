@@ -13,7 +13,7 @@ use korangar_loaders::FileLoader;
 use rayon::prelude::*;
 
 use crate::SHUTDOWN_SIGNAL;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::archive::seven_zip::{SevenZipArchive, SevenZipArchiveBuilder};
 use crate::loaders::archive::{Archive, Compression, Writable};
 use crate::loaders::texture::calculate_valid_mip_level_count;
@@ -52,7 +52,7 @@ fn is_ffmpeg_available() -> bool {
 // TODO: Do we need to include the graphics generic into the hash?
 pub fn sync_cache_archive<Graphics>(game_file_loader: &GameFileLoader, texture_loader: Arc<TextureLoader<Graphics>>, game_file_hash: Hash)
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     println!("Starting sync of cache");
     let ffmpeg_available = is_ffmpeg_available();
@@ -171,7 +171,7 @@ fn analyze_files<Graphics>(
     texture_loader: Option<&Arc<TextureLoader<Graphics>>>,
 ) -> Vec<String>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     if !current_archive_exists {
         return source_files.to_vec();
@@ -285,7 +285,7 @@ fn process_media_files<Graphics>(
     texture_loader: Option<&Arc<TextureLoader<Graphics>>>,
 ) -> ProcessingCounts
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     let mut counts = ProcessingCounts::default();
 
@@ -363,7 +363,7 @@ fn process_texture<Graphics>(
     image: RgbaImage,
     transparent: bool,
 ) where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     println!("Creating compressed texture for `{texture_file_name}`");
     let hash = blake3::hash(image.as_bytes());

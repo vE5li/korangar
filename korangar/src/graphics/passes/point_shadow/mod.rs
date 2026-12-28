@@ -19,7 +19,7 @@ use wgpu::{
 use super::{BindGroupCount, ColorAttachmentCount, DepthAttachmentCount, RenderPassContext};
 use crate::graphics::buffer::DynamicUniformBuffer;
 use crate::graphics::{EntityInstruction, GlobalContext, ModelInstruction, PointLightWithShadowInstruction, Prepare, RenderInstruction};
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 use crate::loaders::TextureLoader;
 
 const PASS_NAME: &str = "point shadow render pass";
@@ -168,7 +168,7 @@ impl RenderPassContext<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, {
 }
 
 impl Prepare for PointShadowRenderPassContext {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         let uniforms = instructions.point_light_with_shadows.iter().flat_map(|caster| {
             (0..NUMBER_FACES).map(|face_index| PassUniforms {
                 view_projection: caster.view_projection_matrices[face_index].into(),

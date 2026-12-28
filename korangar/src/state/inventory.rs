@@ -7,7 +7,7 @@ use rust_state::RustState;
 
 use crate::FoochiveTrait;
 use crate::graphics::Texture;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::AsyncLoader;
 use crate::state::ClientState;
 use crate::world::ResourceMetadata;
@@ -16,7 +16,7 @@ use crate::world::ResourceMetadata;
 #[impl_for(ClientState)]
 pub struct Inventory<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     // TODO: Unhide this.
     #[hidden_element]
@@ -25,7 +25,7 @@ where
 
 impl<Graphics> Inventory<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn fill<Foochive: FoochiveTrait>(&mut self, async_loader: &AsyncLoader<Graphics, Foochive>, items: Vec<InventoryItem<NoMetadata>>) {
         self.items = items

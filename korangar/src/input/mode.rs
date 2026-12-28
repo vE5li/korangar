@@ -7,7 +7,7 @@ use ragnarok_packets::TilePosition;
 use crate::TextureHandle;
 use crate::graphics::Texture;
 use crate::interface::resource::{ItemSource, SkillSource};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::Sprite;
 use crate::state::ClientState;
 use crate::state::skills::LearnableSkill;

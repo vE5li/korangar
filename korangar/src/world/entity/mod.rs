@@ -24,7 +24,7 @@ use crate::graphics::reduce_vertices;
 #[cfg(feature = "debug")]
 use crate::graphics::{BindlessSupport, DebugRectangleInstruction};
 use crate::graphics::{EntityInstruction, ScreenPosition, ScreenSize};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::korangar_loaders::FoochiveTrait;
 use crate::loaders::GameFileLoader;
 #[cfg(feature = "debug")]
@@ -554,7 +554,7 @@ impl Common {
         goal: TilePosition,
         starting_timestamp: ClientTick,
     ) where
-        Graphics: GraphicsBackend,
+        Graphics: GraphicsEngine,
     {
         if let Some(path) = path_finder.find_walkable_path(map, start, goal) {
             if path.len() <= 1 {
@@ -1156,7 +1156,7 @@ impl Npc {
         client_tick: ClientTick,
     ) -> Option<Self>
     where
-        Graphics: GraphicsBackend,
+        Graphics: GraphicsEngine,
     {
         let Some(position) = map.get_world_position(entity_data.position.tile_position()) else {
             #[cfg(feature = "debug")]
@@ -1371,7 +1371,10 @@ impl Entity {
         self.get_common().scale
     }
 
-    pub fn set_position<Graphics>(&mut self, map: &Map<Graphics>, position: TilePosition, client_tick: ClientTick) where Graphics: GraphicsBackend {
+    pub fn set_position<Graphics>(&mut self, map: &Map<Graphics>, position: TilePosition, client_tick: ClientTick)
+    where
+        Graphics: GraphicsEngine,
+    {
         self.get_common_mut().set_position(map, position, client_tick);
     }
 

@@ -25,7 +25,7 @@ use super::{
     texture_file_dds_name,
 };
 use crate::graphics::{self, BindlessSupport, Capabilities, Lanczos3Drawer, MipMapRenderPassContext, ShaderCompiler, Texture, TextureSet};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::GameFileLoader;
 use crate::loaders::color::contains_transparent_pixel;
 use crate::world::Video;
@@ -42,7 +42,7 @@ pub enum ImageType {
 
 pub struct TextureLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     graphics: Graphics,
     game_file_loader: Arc<GameFileLoader>,
@@ -57,7 +57,7 @@ where
 
 impl<Graphics> TextureLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(
         graphics: Graphics,

@@ -52,7 +52,8 @@ reqwest = "0.13"
 resampler = "0.5"
 ron = "0.12"
 rtrb = "0.3"
-rust-state = { git = "https://github.com/vE5li/rust-state" }
+#rust-state = { git = "https://github.com/vE5li/rust-state" }
+rust-state = { path = "/home/lucas/projects/rust-state" }
 symphonia = { version = "0.5", default-features = false }
 send_wrapper = "0.6"
 serde = "1"

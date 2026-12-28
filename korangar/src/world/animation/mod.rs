@@ -9,7 +9,7 @@ use rust_state::RustState;
 #[cfg(feature = "debug")]
 use crate::graphics::DebugRectangleInstruction;
 use crate::graphics::{Color, EntityInstruction};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::Sprite;
 use crate::state::ClientState;
 use crate::world::{ActionEvent, Actions, Camera, EntityType};
@@ -171,7 +171,7 @@ impl AnimationState {
 #[impl_for(ClientState)]
 pub struct AnimationData<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub animation_pair: Vec<AnimationPair<Graphics>>,
     pub animations: Vec<Animation>,
@@ -182,7 +182,7 @@ where
 
 impl<Graphics> Cacheable for AnimationData<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn size(&self) -> usize {
         // We cache animations only by count.
@@ -194,7 +194,7 @@ where
 #[impl_for(ClientState)]
 pub struct AnimationPair<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub sprites: Arc<Sprite<Graphics>>,
     pub actions: Arc<Actions>,
@@ -249,7 +249,7 @@ impl Default for AnimationFramePart {
 
 impl<Graphics> AnimationData<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn is_animation_over(&self, animation_state: &AnimationState) -> bool {
         let animation_action_index = animation_state.action_type.action_base_offset(self.entity_type) * 8;

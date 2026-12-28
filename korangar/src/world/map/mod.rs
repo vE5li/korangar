@@ -33,7 +33,7 @@ use crate::graphics::{
     DebugAabbInstruction, DebugCircleInstruction, DebugRectangleInstruction, ModelBatch, RenderOptions, ScreenPosition, ScreenSize,
 };
 use crate::graphics::{EntityInstruction, IndicatorInstruction, ModelInstruction, Texture, TextureSet, WaterInstruction, WaterVertex};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::GAT_TILE_SIZE;
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
@@ -62,7 +62,7 @@ impl MarkerIdentifier {
 
 pub struct WaterPlane<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     water_opacity: f32,
     wave_height: f32,
@@ -77,7 +77,7 @@ where
 
 impl<Graphics> WaterPlane<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -108,7 +108,7 @@ where
 #[derive(RustState)]
 pub struct Map<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     width: u16,
     height: u16,
@@ -143,7 +143,7 @@ where
 
 impl<Graphics> Map<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -208,7 +208,7 @@ where
 
 impl<Graphics> Cacheable for Map<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn size(&self) -> usize {
         #[cfg(not(feature = "debug"))]
@@ -230,7 +230,7 @@ where
 
 impl<Graphics> Map<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn average_tile_height(tile: &Tile) -> f32 {
         (tile.southwest_corner_height + tile.southeast_corner_height + tile.northwest_corner_height + tile.northeast_corner_height) / 4.0
@@ -846,7 +846,7 @@ where
 
 impl<Graphics> Traversable for Map<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn is_walkable(&self, position: TilePosition) -> bool {
         self.get_tile(position)

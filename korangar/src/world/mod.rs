@@ -34,7 +34,7 @@ pub use self::pathing::*;
 pub use self::sound::*;
 pub use self::video::*;
 use crate::graphics::Texture;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 
 pub struct ResourceSetBuffer<K> {
     visible: Vec<K>,

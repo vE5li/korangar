@@ -6,7 +6,7 @@ use cgmath::Point3;
 use cgmath::{EuclideanSpace, Vector2};
 
 use crate::graphics::{Color, RectangleInstruction, ScreenClip, ScreenPosition, ScreenSize, Texture};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::{FontLoader, FontSize, GLYPH_PADDING, GlyphInstruction, Scaling, TEXT_SHADOW_RADIUS};
 #[cfg(feature = "debug")]
 use crate::loaders::{ImageType, TextureLoader};
@@ -29,7 +29,7 @@ pub enum AlignHorizontal {
 /// the health bars).
 pub struct GameInterfaceRenderer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     instructions: RefCell<Vec<RectangleInstruction<Graphics>>>,
     glyphs: RefCell<Vec<GlyphInstruction>>,
@@ -53,7 +53,7 @@ where
 
 impl<Graphics> SpriteRenderer<Graphics> for GameInterfaceRenderer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn render_sprite(
         &self,
@@ -101,7 +101,7 @@ where
 
 impl<Graphics> GameInterfaceRenderer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(
         window_size: ScreenSize,
@@ -321,7 +321,7 @@ where
 #[cfg(feature = "debug")]
 impl<Graphics> MarkerRenderer for GameInterfaceRenderer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn render_marker(&mut self, camera: &dyn Camera, marker_identifier: MarkerIdentifier, position: Point3<f32>, hovered: bool) {
         let (top_left_position, bottom_right_position) = camera.billboard_coordinates(position, MarkerIdentifier::SIZE);

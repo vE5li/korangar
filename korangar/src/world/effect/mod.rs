@@ -8,7 +8,7 @@ use ragnarok_packets::EntityId;
 use wgpu::BlendFactor;
 
 use crate::graphics::{Color, Texture};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::renderer::EffectRenderer;
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
@@ -18,7 +18,7 @@ use crate::world::{Camera, PointLightId, PointLightManager};
 
 pub trait EffectBase<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn update(&mut self, entities: &[crate::world::Entity], delta_time: f32) -> bool;
 
@@ -49,7 +49,7 @@ impl EffectSourceExt for EffectSource {
 
 pub struct Effect<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     frames_per_second: usize,
     max_key: usize,
@@ -58,7 +58,7 @@ where
 
 impl<Graphics> Effect<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(frames_per_second: usize, max_key: usize, layers: Vec<Layer<Graphics>>) -> Self {
         Self {
@@ -71,7 +71,7 @@ where
 
 impl<Graphics> Effect<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new_frame_timer(&self) -> FrameTimer {
         FrameTimer {
@@ -120,7 +120,7 @@ where
 
 impl<Graphics> Cacheable for Effect<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn size(&self) -> usize {
         // We cache effects only by count.
@@ -130,7 +130,7 @@ where
 
 pub struct Layer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     textures: Vec<Graphics::Texture>,
     indices: Vec<Option<usize>>,
@@ -139,7 +139,7 @@ where
 
 impl<Graphics> Layer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(textures: Vec<Graphics::Texture>, indices: Vec<Option<usize>>, frames: Vec<Frame<Graphics>>) -> Self {
         Self { textures, indices, frames }
@@ -148,7 +148,7 @@ where
 
 impl<Graphics> Layer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn interpolate_frame(&self, frame_timer: &FrameTimer) -> Option<Frame<Graphics>> {
         if let Some(frame_index) = self.indices[frame_timer.current_frame] {
@@ -223,7 +223,7 @@ where
 #[derive(Debug, Clone)]
 pub struct Frame<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     frame_index: usize,
     frame_type: FrameType,
@@ -235,16 +235,14 @@ where
     delay: f32,
     angle: Rad<f32>,
     color: Color,
-    // TODO: This needs to be Graphics::BlendFactor
-    source_blend_factor: BlendFactor,
-    // TODO: This needs to be Graphics::BlendFactor
-    destination_blend_factor: BlendFactor,
+    source_blend_factor: Graphics::BlendFactor,
+    destination_blend_factor: Graphics::BlendFactor,
     mt_present: MultiTexturePresent,
 }
 
 impl<Graphics> Frame<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -258,10 +256,8 @@ where
         delay: f32,
         angle: Rad<f32>,
         color: Color,
-        // FIX: This should be Graphics::
-        source_blend_factor: BlendFactor,
-        // FIX: This should be Graphics::
-        destination_blend_factor: BlendFactor,
+        source_blend_factor: Graphics::BlendFactor,
+        destination_blend_factor: Graphics::BlendFactor,
         mt_present: MultiTexturePresent,
     ) -> Self {
         Self {
@@ -339,7 +335,7 @@ impl EffectCenter {
 
 pub struct EffectWithLight<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     effect: Arc<Effect<Graphics>>,
     frame_timer: FrameTimer,
@@ -356,7 +352,7 @@ where
 
 impl<Graphics> EffectWithLight<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -388,7 +384,7 @@ where
 
 impl<Graphics> EffectBase<Graphics> for EffectWithLight<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn update(&mut self, entities: &[crate::world::Entity], delta_time: f32) -> bool {
         const FADE_SPEED: f32 = 5.0;
@@ -450,14 +446,14 @@ where
 #[derive(Default)]
 pub struct EffectHolder<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     effects: Vec<(Box<dyn EffectBase<Graphics> + Send + Sync>, Option<EntityId>)>,
 }
 
 impl<Graphics> EffectHolder<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn add_effect(&mut self, effect: Box<dyn EffectBase<Graphics> + Send + Sync>) {
         self.effects.push((effect, None));

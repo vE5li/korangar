@@ -15,7 +15,7 @@ use crate::graphics::passes::{
 };
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{Buffer, Capabilities, GlobalContext, Prepare, RenderInstruction, Texture, WaterInstruction, WaterVertex};
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "water wave";
 
@@ -39,7 +39,7 @@ pub(crate) struct WaterWaveDrawer {
 
 impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAttachmentCount::One }> for WaterWaveDrawer {
     type Context = ForwardRenderPassContext;
-    type DrawData<'data> = &'data WaterInstruction<'data, KorangarGraphicsBackend>;
+    type DrawData<'data> = &'data WaterInstruction<'data, KorangarGraphicsEngine>;
 
     fn new(
         _capabilities: &Capabilities,
@@ -195,7 +195,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::Three }, { DepthAtt
 }
 
 impl Prepare for WaterWaveDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         if let Some(instruction) = instructions.water.as_ref()
             && instruction.water_index_buffer.count() != 0
         {

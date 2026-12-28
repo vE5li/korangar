@@ -16,7 +16,7 @@ use rust_state::RustState;
 
 use super::{FALLBACK_SPRITE_FILE, TextureLoader};
 use crate::graphics::Texture;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::GameFileLoader;
 use crate::loaders::color::premultiply_alpha;
 use crate::loaders::error::LoadError;
@@ -29,7 +29,7 @@ const MAX_CACHE_SIZE: usize = 256 << 20;
 #[impl_for(ClientState)]
 pub struct Sprite<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub palette_size: usize,
     #[hidden_element]
@@ -40,7 +40,7 @@ where
 
 impl<Graphics> Cacheable for Sprite<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn size(&self) -> usize {
         self.textures.iter().map(|t| t.get_byte_size()).sum()
@@ -49,7 +49,7 @@ where
 
 pub struct SpriteLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     game_file_loader: Arc<GameFileLoader>,
     texture_loader: Arc<TextureLoader<Graphics>>,
@@ -58,7 +58,7 @@ where
 
 impl<Graphics> SpriteLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(game_file_loader: Arc<GameFileLoader>, texture_loader: Arc<TextureLoader<Graphics>>) -> Self {
         Self {

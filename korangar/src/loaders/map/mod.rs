@@ -24,7 +24,7 @@ use self::vertices::{generate_tile_vertices, ground_vertices};
 use self::water_plane::generate_water_plane;
 use super::error::LoadError;
 use crate::graphics::{self, BindlessSupport, Buffer, ModelVertex, TextureSet};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::{GameFileLoader, ModelLoader, TextureLoader, TextureSetBuilder, VideoLoader, split_mesh_by_texture};
 use crate::world::{Library, LightSourceKey, Lighting, MapSkyData, Model, SubMesh, Video};
 use crate::{EffectSourceExt, LightSourceExt, Map, Object, ObjectKey, SoundSourceExt};
@@ -50,7 +50,7 @@ fn assert_byte_reader_empty(mut byte_reader: ByteReader, file_name: &str) {
 
 pub struct MapLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     graphics: Graphics,
     game_file_loader: Arc<GameFileLoader>,
@@ -61,7 +61,7 @@ where
 
 impl<Graphics> MapLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(
         graphics: Graphics,
@@ -332,7 +332,7 @@ where
 
 struct BufferAndTextures<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     vertex_buffer: Arc<Graphics::Buffer<ModelVertex>>,
     index_buffer: Arc<Graphics::Buffer<u32>>,

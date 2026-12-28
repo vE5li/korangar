@@ -27,7 +27,7 @@ use crate::graphics::instruction::RenderInstruction;
 use crate::graphics::passes::*;
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{ScreenSize, Texture};
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 use crate::korangar_loaders::FoochiveTrait;
 use crate::{NUMBER_OF_POINT_LIGHTS_WITH_SHADOWS, init_tls_rand};
 
@@ -871,8 +871,8 @@ where
         // Shadow rendering of entities is done in two ways for opaque and transparent
         // entities. This is way we render opaque first then transparent.
         fn opaque_first(
-            a: &EntityInstruction<KorangarGraphicsBackend>,
-            b: &EntityInstruction<KorangarGraphicsBackend>,
+            a: &EntityInstruction<KorangarGraphicsEngine>,
+            b: &EntityInstruction<KorangarGraphicsEngine>,
         ) -> std::cmp::Ordering {
             let a_opaque = a.color.alpha == 1.0;
             let b_opaque = b.color.alpha == 1.0;

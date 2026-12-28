@@ -1,5 +1,4 @@
 use std::num::NonZeroU64;
-use crate::korangar_graphics::KorangarGraphicsBackend;
 
 use bytemuck::{Pod, Zeroable};
 use wgpu::util::StagingBelt;
@@ -15,6 +14,7 @@ use crate::graphics::passes::{
 };
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{Buffer, Capabilities, GlobalContext, Prepare, RenderInstruction};
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "debug circle";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -130,7 +130,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for DebugCircleDrawer {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         self.draw_count = instructions.circles.len();
 
         if self.draw_count == 0 {

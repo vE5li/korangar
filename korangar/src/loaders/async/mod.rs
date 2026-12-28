@@ -11,7 +11,7 @@ use ragnarok_packets::{ClientTick, EntityId, ItemId, JobId, SkillId, TilePositio
 use rayon::{ThreadPool, ThreadPoolBuilder};
 
 use crate::graphics::Texture;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::Sprite;
 use crate::loaders::error::LoadError;
 use crate::state::skills::{LearnableSkill, SkillTabLayout, SkillTreeLayout};
@@ -34,7 +34,7 @@ pub enum LoaderId {
 
 pub enum LoadableResource<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     AnimationData(Arc<AnimationData>),
     ItemSprite { texture: Graphics::Texture },
@@ -45,7 +45,7 @@ where
 
 enum LoadStatus<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     Loading,
     Completed(LoadableResource<Graphics>),
@@ -54,7 +54,7 @@ where
 
 impl<Graphics> PartialEq for LoadStatus<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn eq(&self, other: &Self) -> bool {
         std::mem::discriminant(self) == std::mem::discriminant(other)
@@ -64,7 +64,7 @@ where
 // TODO: This should probably not move to korangar-loaders
 pub struct AsyncLoader<Graphics, Foochive>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     foochive: Foochive,
     pending_loads: Arc<Mutex<HashMap<LoaderId, LoadStatus<Graphics>>>>,
@@ -73,7 +73,7 @@ where
 
 impl<Graphics, Foochive> AsyncLoader<Graphics, Foochive>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
     Foochive: FoochiveTrait,
 {
     #[allow(clippy::too_many_arguments)]

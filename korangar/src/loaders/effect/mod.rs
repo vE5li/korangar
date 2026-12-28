@@ -16,7 +16,7 @@ use wgpu::BlendFactor;
 use super::error::LoadError;
 use super::{ImageType, TextureLoader};
 use crate::graphics::Color;
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::GameFileLoader;
 use crate::world::{AnimationType, Effect, Frame, FrameType, Layer, MultiTexturePresent};
 
@@ -26,7 +26,7 @@ const MAX_CACHE_SIZE: usize = usize::MAX;
 
 pub struct EffectLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     game_file_loader: Arc<GameFileLoader>,
     cache: Mutex<SimpleCache<String, Arc<Effect<Graphics>>>>,
@@ -34,7 +34,7 @@ where
 
 impl<Graphics> EffectLoader<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(game_file_loader: Arc<GameFileLoader>) -> Self {
         Self {

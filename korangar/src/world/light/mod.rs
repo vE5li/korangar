@@ -11,7 +11,7 @@ use crate::graphics::{
     Buffer, EntityInstruction, ModelInstruction, ModelVertex, PointLightInstruction, PointLightWithShadowInstruction, ScreenSize,
     TextureSet,
 };
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
 #[cfg(feature = "debug")]
@@ -247,7 +247,7 @@ impl PointLightSet<'_> {
         animation_timer_ms: f32,
         #[cfg(feature = "debug")] render_options: &RenderOptions,
     ) where
-        Graphics: GraphicsBackend,
+        Graphics: GraphicsEngine,
     {
         for point_light in self.with_shadow_iterator() {
             point_shadow_camera.set_camera_position(point_light.position);
@@ -356,7 +356,7 @@ impl PointLightSet<'_> {
         (in_range && in_face).then_some(center)
     }
 
-    fn render_entity_shadows<Graphics: GraphicsBackend>(
+    fn render_entity_shadows<Graphics: GraphicsEngine>(
         instructions: &mut Vec<EntityInstruction<Graphics>>,
         point_shadow_camera: &PointShadowCamera,
         point_light: &PointLight,

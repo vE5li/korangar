@@ -20,7 +20,7 @@ use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{
     BindlessSupport, Buffer, Capabilities, GlobalContext, InterfaceRectangleInstruction, Prepare, RenderInstruction, SlugFont, Texture,
 };
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "interface rectangle";
 const INITIAL_INSTRUCTION_SIZE: usize = 1024;
@@ -55,7 +55,7 @@ pub(crate) struct InterfaceRectangleDrawer {
     lookup: HashMap<u64, i32>,
     // TODO: This makes me think that the RenderResourceTable shouldn't have a generic at all and
     // only exist for the WGPU graphics backend.
-    render_resource_table: RenderResourceTable<KorangarGraphicsBackend>,
+    render_resource_table: RenderResourceTable<KorangarGraphicsEngine>,
 }
 
 impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttachmentCount::None }> for InterfaceRectangleDrawer {
@@ -237,7 +237,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for InterfaceRectangleDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         self.draw_count = instructions.interface.len();
 
         if self.draw_count == 0 {

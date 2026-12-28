@@ -21,7 +21,7 @@ use wgpu::{
 use super::{BindGroupCount, ColorAttachmentCount, DepthAttachmentCount, RenderPassContext};
 use crate::graphics::buffer::DynamicUniformBuffer;
 use crate::graphics::{GlobalContext, Prepare, RenderInstruction};
-use crate::korangar_graphics::KorangarGraphicsBackend;
+use crate::korangar_graphics::KorangarGraphicsEngine;
 use crate::loaders::TextureLoader;
 
 const PASS_NAME: &str = "directional shadow render pass";
@@ -146,7 +146,7 @@ impl RenderPassContext<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, {
 }
 
 impl Prepare for DirectionalShadowRenderPassContext {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsBackend>) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         let uniforms = instructions.directional_light_partitions.iter().map(|caster| PassUniforms {
             view_projection: caster.view_projection_matrix.into(),
             view: caster.view_matrix.into(),

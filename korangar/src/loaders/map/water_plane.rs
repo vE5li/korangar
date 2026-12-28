@@ -6,11 +6,11 @@ use wgpu::{Device, Queue};
 
 use super::{GROUND_TILE_SIZE, create_index_buffer, create_vertex_buffer};
 use crate::graphics::{self, Texture, WaterVertex};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::{ImageType, TextureLoader};
 use crate::world::WaterPlane;
 
-pub fn generate_water_plane<Graphics: GraphicsBackend>(
+pub fn generate_water_plane<Graphics: GraphicsEngine>(
     graphics: &Graphics,
     resource_file: &str,
     texture_loader: &TextureLoader<Graphics>,

@@ -20,7 +20,7 @@ pub use marker::DebugMarkerRenderer;
 
 use crate::TextureHandle;
 use crate::graphics::{Color, ScreenClip, ScreenPosition, ScreenSize, Texture};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 #[cfg(feature = "debug")]
 use crate::world::Camera;
 #[cfg(feature = "debug")]
@@ -29,7 +29,7 @@ use crate::world::MarkerIdentifier;
 /// Trait to render sprite data.
 pub trait SpriteRenderer<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn render_sprite(
         &self,

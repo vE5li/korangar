@@ -10,7 +10,7 @@ use ragnarok_packets::{EntityId, QuestColor, QuestEffectPacket};
 use rand_aes::tls::rand_f32;
 
 use crate::graphics::{Color, ScreenClip, ScreenPosition, ScreenSize, Texture};
-use crate::korangar_graphics::GraphicsBackend;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::{FontSize, ImageType, Scaling, Sprite, TextureLoader};
 use crate::renderer::{GameInterfaceRenderer, SpriteRenderer};
 use crate::world::{Actions, Camera};
@@ -18,7 +18,7 @@ use crate::{Entity, Map};
 
 pub trait Particle<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn update(&mut self, delta_time: f32) -> bool;
 
@@ -57,7 +57,7 @@ impl<Graphics> DamageNumber<Graphics> {
 
 impl<Graphics> Particle<Graphics> for DamageNumber<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn update(&mut self, delta_time: f32) -> bool {
         self.velocity_y -= 200.0 * delta_time;
@@ -105,7 +105,7 @@ impl<Graphics> Miss<Graphics> {
 
 impl<Graphics> Particle<Graphics> for Miss<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn update(&mut self, delta_time: f32) -> bool {
         self.position.y += (self.timer - 0.1).max(0.0) * 70.0 * delta_time;
@@ -149,7 +149,7 @@ impl<Graphics> HealNumber<Graphics> {
 
 impl<Graphics> Particle<Graphics> for HealNumber<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn update(&mut self, delta_time: f32) -> bool {
         self.velocity_y -= 50.0 * delta_time;
@@ -176,7 +176,7 @@ where
 /// `emotion.act`. Despawns after playing through the animation once.
 pub struct Emote<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     position: Point3<f32>,
     sprite: Arc<Sprite<Graphics>>,
@@ -187,7 +187,7 @@ where
 
 impl<Graphics> Emote<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     /// Offset above the entity position so the emote hovers over the head.
     const POSITION_OFFSET: Vector3<f32> = Vector3::new(0.0, 30.0, 0.0);
@@ -217,7 +217,7 @@ where
 
 impl<Graphics> Particle<Graphics> for Emote<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     fn update(&mut self, delta_time: f32) -> bool {
         self.timer += delta_time * 1000.0;
@@ -249,7 +249,7 @@ where
 
 pub struct QuestIcon<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     position: Point3<f32>,
     texture: Graphics::Texture,
@@ -258,7 +258,7 @@ where
 
 impl<Graphics> QuestIcon<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn new(texture_loader: &TextureLoader<Graphics>, map: &Map<Graphics>, quest_effect: QuestEffectPacket) -> Option<Self> {
         // TODO: Use the height of the entity as offset.
@@ -309,7 +309,7 @@ where
 #[derive(Default)]
 pub struct ParticleHolder<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     particles: Vec<Box<dyn Particle<Graphics> + Send + Sync>>,
     quest_icons: HashMap<EntityId, QuestIcon>,
@@ -317,7 +317,7 @@ where
 
 impl<Graphics> ParticleHolder<Graphics>
 where
-    Graphics: GraphicsBackend,
+    Graphics: GraphicsEngine,
 {
     pub fn spawn_particle(&mut self, particle: Box<dyn Particle<Graphics> + Send + Sync>) {
         self.particles.push(particle);

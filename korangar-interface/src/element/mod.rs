@@ -25,7 +25,7 @@ pub struct DefaultLayoutInfo<App: Application> {
 /// An element in the user interface.
 ///
 /// Elements may contain other elements themselves.
-pub trait Element<App: Application> {
+pub trait Element<'x, App: Application + 'x> {
     /// Data passed from [`create_layout_info`](Element::create_layout_info) to
     /// [`lay_out`](Element::lay_out).
     ///

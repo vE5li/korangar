@@ -28,7 +28,7 @@ mod private {
 
 /// This trait is only used to abstract over [`WindowInternal`] and it's
 /// generics and is not supposed to be implemented outised this crate.
-pub trait Window<App: Application>: private::Sealed {
+pub trait Window<'app, App: Application + 'app>: private::Sealed {
     /// Get the window class of the window (if any).
     fn get_class(&self) -> Option<App::WindowClass>;
 
@@ -36,13 +36,13 @@ pub trait Window<App: Application>: private::Sealed {
     fn get_theme_type(&self) -> App::ThemeType;
 
     /// Returns if the window is closable or not.
-    fn is_closable(&self, state: &State<App>) -> bool;
+    fn is_closable(&self, state: &State<'app, App>) -> bool;
 
     /// Create the layout info for the window.
     #[allow(private_interfaces)]
     fn create_layout_info(
         &mut self,
-        state: &State<App>,
+        state: &State<'app, App>,
         store: &mut WindowStore,
         data: &mut WindowData<App>,
         generator: &mut ElementIdGenerator,
@@ -51,8 +51,15 @@ pub trait Window<App: Application>: private::Sealed {
     ) -> DisplayInformation;
 
     /// Lay out the window.
+    // FIX: This likely needs a where 'app: 'a bound
     #[allow(private_interfaces)]
-    fn lay_out<'a>(&'a self, state: &'a State<App>, store: &'a WindowStore, data: &'a WindowData<App>, layout: &mut WindowLayout<'a, App>);
+    fn lay_out<'a>(
+        &'a self,
+        state: &'a State<'app, App>,
+        store: &'a WindowStore,
+        data: &'a WindowData<App>,
+        layout: &mut WindowLayout<'a, App>,
+    );
 }
 
 /// An application specific custom window.
@@ -77,9 +84,9 @@ where
 ///
 /// Implementing this trait is generally discouraged, see [`CustomWindow`] for
 /// custom windows.
-pub trait StateWindow<App>
+pub trait StateWindow<'app, App>
 where
-    App: Application,
+    App: Application + 'app,
 {
     /// Return the window class of the window (if any).
     fn window_class() -> Option<App::WindowClass> {
@@ -87,17 +94,18 @@ where
     }
 
     /// Create a new immutable inspector window of the state.
-    fn to_window<'a>(self_path: impl Path<App, Self>) -> impl Window<App> + 'a;
+    // FIX: Do these also need a where 'app: 'a bound?
+    fn to_window<'a>(self_path: impl Path<'app, App, Self>) -> impl Window<'app, App> + 'a;
 
     /// Create a new mutable inspector window of the state.
-    fn to_window_mut<'a>(self_path: impl Path<App, Self>) -> impl Window<App> + 'a;
+    fn to_window_mut<'a>(self_path: impl Path<'app, App, Self>) -> impl Window<'app, App> + 'a;
 }
 
 #[derive(RustState)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
-pub struct WindowTheme<App>
+pub struct WindowTheme<'app, App>
 where
-    App: Application,
+    App: Application + 'app,
 {
     pub title_color: App::Color,
     pub hovered_title_color: App::Color,
@@ -122,6 +130,7 @@ where
     pub overflow_behavior: App::OverflowBehavior,
     pub anchor_color: App::Color,
     pub closest_anchor_color: App::Color,
+    _phantom_data: PhantomData<&'app ()>,
 }
 
 pub struct WindowData<App>
@@ -205,10 +214,10 @@ impl<App: Application> ClickHandler<App> for CloseClickHandler {
     }
 }
 
-pub struct WindowInternal<App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
+pub struct WindowInternal<'app, App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
 where
-    App: Application,
-    Elements: Element<App>,
+    App: Application + 'app,
+    Elements: Element<'app, App>,
 {
     title_marker: PhantomData<Title>,
     title: A,
@@ -242,14 +251,14 @@ where
     horizontal_resize_click_action: ResizeClickHandler,
     vertical_resize_click_action: ResizeClickHandler,
     resize_click_action: ResizeClickHandler,
-    layout_info: Option<WindowLayoutInfoSet<<Elements as Element<App>>::LayoutInfo>>,
+    layout_info: Option<WindowLayoutInfoSet<<Elements as Element<'app, App>>::LayoutInfo>>,
 }
 
-impl<App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
-    WindowInternal<App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
+impl<'app, App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
+    WindowInternal<'app, App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
 where
-    App: Application,
-    Elements: Element<App>,
+    App: Application + 'app,
+    Elements: Element<'app, App>,
 {
     #[allow(clippy::too_many_arguments)]
     pub fn component_new(
@@ -314,42 +323,42 @@ where
     }
 }
 
-impl<App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements> private::Sealed
-    for WindowInternal<App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
+impl<'app, App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements> private::Sealed
+    for WindowInternal<'app, App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
 where
-    App: Application,
-    Elements: Element<App>,
+    App: Application + 'app,
+    Elements: Element<'app, App>,
 {
 }
 
-impl<App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements> Window<App>
-    for WindowInternal<App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
+impl<'app, App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements> Window<App>
+    for WindowInternal<'app, App, Title, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Elements>
 where
-    App: Application,
+    App: Application + 'app,
     Title: AsRef<str>,
-    A: Selector<App, Title>,
-    B: Selector<App, App::Color>,
-    C: Selector<App, App::Color>,
-    D: Selector<App, App::Color>,
-    E: Selector<App, App::Color>,
-    F: Selector<App, App::Color>,
-    G: Selector<App, App::ShadowPadding>,
-    H: Selector<App, f32>,
-    I: Selector<App, f32>,
-    J: Selector<App, App::FontSize>,
-    K: Selector<App, f32>,
-    L: Selector<App, f32>,
-    M: Selector<App, App::CornerDiameter>,
-    N: Selector<App, bool>,
-    O: Selector<App, bool>,
-    P: Selector<App, App::Size>,
-    Q: Selector<App, App::CornerDiameter>,
-    R: Selector<App, f32>,
-    S: Selector<App, f32>,
-    T: Selector<App, f32>,
-    U: Selector<App, f32>,
-    Elements: Element<App>,
-    <Elements as Element<App>>::LayoutInfo: 'static,
+    A: Selector<'app, App, Title>,
+    B: Selector<'app, App, App::Color>,
+    C: Selector<'app, App, App::Color>,
+    D: Selector<'app, App, App::Color>,
+    E: Selector<'app, App, App::Color>,
+    F: Selector<'app, App, App::Color>,
+    G: Selector<'app, App, App::ShadowPadding>,
+    H: Selector<'app, App, f32>,
+    I: Selector<'app, App, f32>,
+    J: Selector<'app, App, App::FontSize>,
+    K: Selector<'app, App, f32>,
+    L: Selector<'app, App, f32>,
+    M: Selector<'app, App, App::CornerDiameter>,
+    N: Selector<'app, App, bool>,
+    O: Selector<'app, App, bool>,
+    P: Selector<'app, App, App::Size>,
+    Q: Selector<'app, App, App::CornerDiameter>,
+    R: Selector<'app, App, f32>,
+    S: Selector<'app, App, f32>,
+    T: Selector<'app, App, f32>,
+    U: Selector<'app, App, f32>,
+    Elements: Element<'app, App>,
+    <Elements as Element<'app, App>>::LayoutInfo: 'static,
 {
     fn get_class(&self) -> Option<App::WindowClass> {
         self.class
@@ -359,14 +368,14 @@ where
         self.theme
     }
 
-    fn is_closable(&self, state: &State<App>) -> bool {
+    fn is_closable(&self, state: &State<'app, App>) -> bool {
         *state.get(&self.closable)
     }
 
     #[allow(private_interfaces)]
     fn create_layout_info(
         &mut self,
-        state: &State<App>,
+        state: &State<'app, App>,
         store: &mut WindowStore,
         data: &mut WindowData<App>,
         generator: &mut ElementIdGenerator,
@@ -449,7 +458,13 @@ where
 
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     #[allow(private_interfaces)]
-    fn lay_out<'a>(&'a self, state: &'a State<App>, store: &'a WindowStore, data: &'a WindowData<App>, layout: &mut WindowLayout<'a, App>) {
+    fn lay_out<'a>(
+        &'a self,
+        state: &'a State<'app, App>,
+        store: &'a WindowStore,
+        data: &'a WindowData<App>,
+        layout: &mut WindowLayout<'a, App>,
+    ) {
         let store = store.get_from_window_id(data.id);
         let layout_info = self.layout_info.as_ref().expect("no layout present");
 

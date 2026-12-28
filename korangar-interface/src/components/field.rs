@@ -84,26 +84,26 @@ impl<Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M> Field<Text, Tooltip, 
     }
 }
 
-impl<App, Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M> Element<App> for Field<Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M>
+impl<'x, App, Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M> Element<'x, App> for Field<Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M>
 where
-    App: Application,
-    Text: AsRef<str> + 'static,
-    Tooltip: AsRef<str> + 'static,
-    A: Selector<App, Text>,
-    B: Selector<App, Tooltip>,
-    C: Selector<App, App::Color>,
-    D: Selector<App, App::Color>,
-    E: Selector<App, App::Color>,
-    F: Selector<App, App::Color>,
-    G: Selector<App, App::ShadowPadding>,
-    H: Selector<App, f32>,
-    I: Selector<App, App::CornerDiameter>,
-    J: Selector<App, App::FontSize>,
-    K: Selector<App, HorizontalAlignment>,
-    L: Selector<App, VerticalAlignment>,
-    M: Selector<App, App::OverflowBehavior>,
+    App: Application + 'x,
+    Text: AsRef<str> + 'x,
+    Tooltip: AsRef<str> + 'x,
+    A: Selector<'x, App, Text>,
+    B: Selector<'x, App, Tooltip>,
+    C: Selector<'x, App, App::Color>,
+    D: Selector<'x, App, App::Color>,
+    E: Selector<'x, App, App::Color>,
+    F: Selector<'x, App, App::Color>,
+    G: Selector<'x, App, App::ShadowPadding>,
+    H: Selector<'x, App, f32>,
+    I: Selector<'x, App, App::CornerDiameter>,
+    J: Selector<'x, App, App::FontSize>,
+    K: Selector<'x, App, HorizontalAlignment>,
+    L: Selector<'x, App, VerticalAlignment>,
+    M: Selector<'x, App, App::OverflowBehavior>,
 {
-    fn create_layout_info(&mut self, state: &State<App>, _: ElementStoreMut, resolvers: &mut dyn Resolvers<App>) -> Self::LayoutInfo {
+    fn create_layout_info(&mut self, state: &State<'x, App>, _: ElementStoreMut, resolvers: &mut dyn Resolvers<'x, App>) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let height = *state.get(&self.height);
             let text = state.get(&self.text).as_ref();
@@ -129,7 +129,7 @@ where
 
     fn lay_out<'a>(
         &'a self,
-        state: &'a State<App>,
+        state: &'a State<'x, App>,
         _: ElementStore<'a>,
         layout_info: &'a Self::LayoutInfo,
         layout: &mut WindowLayout<'a, App>,

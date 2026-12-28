@@ -56,7 +56,7 @@ mod element_gate {
 /// application but it makes most types in this crate generic over
 /// a `App: Application`, which makes code inside this crate harder to write. I
 /// feel this is a worthwhile trade-off but I might revisit this in the future.
-pub trait Application: Sized + 'static {
+pub trait Application: Sized {
     /// Window cache used to store window position and size.
     ///
     /// This can be implemented in a volatile manner so window positions are

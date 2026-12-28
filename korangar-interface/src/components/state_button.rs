@@ -13,9 +13,9 @@ use crate::layout::{Icon, MouseButton, Resolvers, WindowLayout, with_single_reso
 
 #[derive(RustState)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
-pub struct StateButtonTheme<App>
+pub struct StateButtonTheme<'app, App>
 where
-    App: Application,
+    App: Application + 'app,
 {
     pub foreground_color: App::Color,
     pub background_color: App::Color,
@@ -35,6 +35,7 @@ where
     pub horizontal_alignment: HorizontalAlignment,
     pub vertical_alignment: VerticalAlignment,
     pub overflow_behavior: App::OverflowBehavior,
+    _phantom_data: PhantomData<&'app ()>,
 }
 
 pub struct StateButton<Text, Tooltip, DisabledTooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X> {
@@ -128,39 +129,44 @@ impl<Text, Tooltip, DisabledTooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O
     }
 }
 
-impl<App, Text, Tooltip, DisabledTooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X> Element<App>
+impl<'app, App, Text, Tooltip, DisabledTooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X> Element<'app, App>
     for StateButton<Text, Tooltip, DisabledTooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X>
 where
-    App: Application,
-    Text: AsRef<str> + 'static,
-    Tooltip: AsRef<str> + 'static,
-    DisabledTooltip: AsRef<str> + 'static,
-    A: Selector<App, Text>,
-    B: Selector<App, Tooltip>,
-    C: Selector<App, bool>,
-    D: ClickHandler<App> + 'static,
-    E: Selector<App, bool>,
-    F: Selector<App, DisabledTooltip>,
-    G: Selector<App, App::Color>,
-    H: Selector<App, App::Color>,
-    I: Selector<App, App::Color>,
-    J: Selector<App, App::Color>,
-    K: Selector<App, App::Color>,
-    L: Selector<App, App::Color>,
-    M: Selector<App, App::Color>,
-    N: Selector<App, App::Color>,
-    O: Selector<App, App::Color>,
-    P: Selector<App, App::Color>,
-    Q: Selector<App, App::Color>,
-    R: Selector<App, App::ShadowPadding>,
-    S: Selector<App, f32>,
-    T: Selector<App, App::CornerDiameter>,
-    U: Selector<App, App::FontSize>,
-    V: Selector<App, HorizontalAlignment>,
-    W: Selector<App, VerticalAlignment>,
-    X: Selector<App, App::OverflowBehavior>,
+    App: Application + 'app,
+    Text: AsRef<str> + 'app,
+    Tooltip: AsRef<str> + 'app,
+    DisabledTooltip: AsRef<str> + 'app,
+    A: Selector<'app, App, Text>,
+    B: Selector<'app, App, Tooltip>,
+    C: Selector<'app, App, bool>,
+    D: ClickHandler<App> + 'app,
+    E: Selector<'app, App, bool>,
+    F: Selector<'app, App, DisabledTooltip>,
+    G: Selector<'app, App, App::Color>,
+    H: Selector<'app, App, App::Color>,
+    I: Selector<'app, App, App::Color>,
+    J: Selector<'app, App, App::Color>,
+    K: Selector<'app, App, App::Color>,
+    L: Selector<'app, App, App::Color>,
+    M: Selector<'app, App, App::Color>,
+    N: Selector<'app, App, App::Color>,
+    O: Selector<'app, App, App::Color>,
+    P: Selector<'app, App, App::Color>,
+    Q: Selector<'app, App, App::Color>,
+    R: Selector<'app, App, App::ShadowPadding>,
+    S: Selector<'app, App, f32>,
+    T: Selector<'app, App, App::CornerDiameter>,
+    U: Selector<'app, App, App::FontSize>,
+    V: Selector<'app, App, HorizontalAlignment>,
+    W: Selector<'app, App, VerticalAlignment>,
+    X: Selector<'app, App, App::OverflowBehavior>,
 {
-    fn create_layout_info(&mut self, state: &State<App>, _: ElementStoreMut, resolvers: &mut dyn Resolvers<App>) -> Self::LayoutInfo {
+    fn create_layout_info(
+        &mut self,
+        state: &State<'app, App>,
+        _: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<'app, App>,
+    ) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let height = *state.get(&self.height);
 
@@ -188,7 +194,7 @@ where
 
     fn lay_out<'a>(
         &'a self,
-        state: &'a State<App>,
+        state: &'a State<'app, App>,
         _: ElementStore<'a>,
         layout_info: &'a Self::LayoutInfo,
         layout: &mut WindowLayout<'a, App>,

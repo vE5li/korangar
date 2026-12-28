@@ -74,28 +74,33 @@ struct InnerButton<Value, Item, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O> {
     overflow_behavior: O,
 }
 
-impl<App, Value, Item, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O> Element<App>
+impl<'app, App, Value, Item, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O> Element<'app, App>
     for InnerButton<Value, Item, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O>
 where
-    App: Application,
+    App: Application + 'app,
     Item: DropDownItem<Value>,
-    A: Selector<App, Vec<Item>>,
-    B: ClickHandler<App> + 'static,
-    C: Selector<App, App::Color>,
-    D: Selector<App, App::Color>,
-    E: Selector<App, App::Color>,
-    F: Selector<App, App::Color>,
-    G: Selector<App, App::Color>,
-    H: Selector<App, App::Color>,
-    I: Selector<App, App::ShadowPadding>,
-    J: Selector<App, f32>,
-    K: Selector<App, App::CornerDiameter>,
-    L: Selector<App, App::FontSize>,
-    M: Selector<App, HorizontalAlignment>,
-    N: Selector<App, VerticalAlignment>,
-    O: Selector<App, App::OverflowBehavior>,
+    A: Selector<'app, App, Vec<Item>>,
+    B: ClickHandler<App> + 'app,
+    C: Selector<'app, App, App::Color>,
+    D: Selector<'app, App, App::Color>,
+    E: Selector<'app, App, App::Color>,
+    F: Selector<'app, App, App::Color>,
+    G: Selector<'app, App, App::Color>,
+    H: Selector<'app, App, App::Color>,
+    I: Selector<'app, App, App::ShadowPadding>,
+    J: Selector<'app, App, f32>,
+    K: Selector<'app, App, App::CornerDiameter>,
+    L: Selector<'app, App, App::FontSize>,
+    M: Selector<'app, App, HorizontalAlignment>,
+    N: Selector<'app, App, VerticalAlignment>,
+    O: Selector<'app, App, App::OverflowBehavior>,
 {
-    fn create_layout_info(&mut self, state: &State<App>, _: ElementStoreMut, resolvers: &mut dyn Resolvers<App>) -> Self::LayoutInfo {
+    fn create_layout_info(
+        &mut self,
+        state: &State<'app, App>,
+        _: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<'app, App>,
+    ) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let height = *state.get(&self.height);
             let option = &state.get(&self.options)[self.option_index];
@@ -124,7 +129,7 @@ where
 
     fn lay_out<'a>(
         &'a self,
-        state: &'a State<App>,
+        state: &'a State<'app, App>,
         _: ElementStore<'a>,
         layout_info: &'a Self::LayoutInfo,
         layout: &mut WindowLayout<'a, App>,
@@ -168,32 +173,32 @@ where
     }
 }
 
-struct InnerElement<App, Value, Item, A, B>
+struct InnerElement<'app, App, Value, Item, A, B>
 where
-    App: Application,
+    App: Application + 'app,
 {
     value_path: A,
     options: B,
-    item_boxes: Vec<Box<dyn Element<App, LayoutInfo = DefaultLayoutInfo<App>>>>,
+    item_boxes: Vec<Box<dyn Element<'app, App, LayoutInfo = DefaultLayoutInfo<App>>>>,
     _marker: PhantomData<(App, Value, Item)>,
 }
 
-impl<App, Value, Item, A, B> Element<App> for InnerElement<App, Value, Item, A, B>
+impl<'app, App, Value, Item, A, B> Element<'app, App> for InnerElement<'app, App, Value, Item, A, B>
 where
-    App: Application,
-    Value: 'static,
-    Item: DropDownItem<Value> + 'static,
-    A: Path<App, Value>,
-    B: Selector<App, Vec<Item>> + Clone,
+    App: Application + 'app,
+    Value: 'app,
+    Item: DropDownItem<Value> + 'app,
+    A: Path<'app, App, Value>,
+    B: Selector<'app, App, Vec<Item>> + Clone,
 {
     // TODO: Refactor to not have to re-allocate this every frame.
     type LayoutInfo = (Area, Vec<DefaultLayoutInfo<App>>);
 
     fn create_layout_info(
         &mut self,
-        state: &State<App>,
+        state: &State<'app, App>,
         mut store: ElementStoreMut,
-        resolvers: &mut dyn Resolvers<App>,
+        resolvers: &mut dyn Resolvers<'app, App>,
     ) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let vector = state.get(&self.options);
@@ -260,7 +265,7 @@ where
 
     fn lay_out<'a>(
         &'a self,
-        state: &'a State<App>,
+        state: &'a State<'app, App>,
         store: ElementStore<'a>,
         layout_info: &'a Self::LayoutInfo,
         layout: &mut WindowLayout<'a, App>,

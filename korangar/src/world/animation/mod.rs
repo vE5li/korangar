@@ -9,6 +9,7 @@ use rust_state::RustState;
 #[cfg(feature = "debug")]
 use crate::graphics::DebugRectangleInstruction;
 use crate::graphics::{Color, EntityInstruction};
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::Sprite;
 use crate::state::ClientState;
 use crate::world::{ActionEvent, Actions, Camera, EntityType};
@@ -168,15 +169,21 @@ impl AnimationState {
 
 #[derive(RustState, Clone, StateElement)]
 #[impl_for(ClientState)]
-pub struct AnimationData {
-    pub animation_pair: Vec<AnimationPair>,
+pub struct AnimationData<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub animation_pair: Vec<AnimationPair<Graphics>>,
     pub animations: Vec<Animation>,
     pub delays: Vec<f32>,
     #[hidden_element]
     pub entity_type: EntityType,
 }
 
-impl Cacheable for AnimationData {
+impl<Graphics> Cacheable for AnimationData<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn size(&self) -> usize {
         // We cache animations only by count.
         0
@@ -185,8 +192,11 @@ impl Cacheable for AnimationData {
 
 #[derive(RustState, Clone, StateElement)]
 #[impl_for(ClientState)]
-pub struct AnimationPair {
-    pub sprites: Arc<Sprite>,
+pub struct AnimationPair<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub sprites: Arc<Sprite<Graphics>>,
     pub actions: Arc<Actions>,
 }
 
@@ -237,7 +247,10 @@ impl Default for AnimationFramePart {
     }
 }
 
-impl AnimationData {
+impl<Graphics> AnimationData<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     pub fn is_animation_over(&self, animation_state: &AnimationState) -> bool {
         let animation_action_index = animation_state.action_type.action_base_offset(self.entity_type) * 8;
 
@@ -317,7 +330,7 @@ impl AnimationData {
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &self,
-        instructions: &mut Vec<EntityInstruction>,
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
         camera: &dyn Camera,
         add_to_picker: bool,
         entity_id: EntityId,

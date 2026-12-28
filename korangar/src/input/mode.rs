@@ -4,8 +4,10 @@ use korangar_interface::MouseMode;
 use korangar_networking::InventoryItem;
 use ragnarok_packets::TilePosition;
 
+use crate::TextureHandle;
 use crate::graphics::Texture;
 use crate::interface::resource::{ItemSource, SkillSource};
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::Sprite;
 use crate::state::ClientState;
 use crate::state::skills::LearnableSkill;
@@ -34,8 +36,8 @@ impl From<MouseInputMode> for MouseMode<ClientState> {
 }
 
 pub enum Grabbed {
-    Texture(Arc<Texture>),
-    Action(Arc<Sprite>, Arc<Actions>, SpriteAnimationState),
+    Texture(TextureHandle),
+    Action(SpriteHandle, Arc<Actions>, SpriteAnimationState),
 }
 
 pub trait MouseModeExt {

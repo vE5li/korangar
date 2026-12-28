@@ -16,6 +16,7 @@ use crate::graphics::passes::{
 };
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{Capabilities, GlobalContext, Prepare, RenderInstruction, SimpleVertex};
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "debug aabb";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -173,7 +174,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for DebugAabbDrawer {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         self.draw_count = instructions.aabb.len();
 
         if self.draw_count == 0 {

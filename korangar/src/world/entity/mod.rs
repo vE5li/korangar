@@ -24,6 +24,8 @@ use crate::graphics::reduce_vertices;
 #[cfg(feature = "debug")]
 use crate::graphics::{BindlessSupport, DebugRectangleInstruction};
 use crate::graphics::{EntityInstruction, ScreenPosition, ScreenSize};
+use crate::korangar_graphics::GraphicsEngine;
+use crate::korangar_loaders::FoochiveTrait;
 use crate::loaders::GameFileLoader;
 #[cfg(feature = "debug")]
 use crate::loaders::{GAT_TILE_SIZE, split_mesh_by_texture};
@@ -167,7 +169,10 @@ pub struct Common {
     #[hidden_element]
     pub entity_type: EntityType,
     pub active_movement: Option<Movement>,
-    pub animation_data: Option<Arc<AnimationData>>,
+    // The animation is generic over the graphics backend. Since we can't carry a generic over to
+    // the ClientState we add a level of indirection.
+    pub animation_data_lookup: Option<AnimationDataLookup>,
+    // pub animation_data: Option<Arc<AnimationData>>,
     pub tile_position: TilePosition,
     pub world_position: Point3<f32>,
     pub scale: f32,
@@ -334,7 +339,13 @@ fn get_sprite_path_for_player_job(job_id: JobId) -> &'static str {
     }
 }
 
-fn get_entity_part_files(library: &Library, entity_type: EntityType, job_id: JobId, sex: Sex, head: Option<usize>) -> Vec<String> {
+fn get_entity_part_files(
+    foochive: &impl FoochiveTrait,
+    entity_type: EntityType,
+    job_id: JobId,
+    sex: Sex,
+    head: Option<usize>,
+) -> Vec<String> {
     let sex_sprite_path = match sex == Sex::Female {
         true => "여",
         false => "남",
@@ -366,15 +377,15 @@ fn get_entity_part_files(library: &Library, entity_type: EntityType, job_id: Job
             player_body_path(sex_sprite_path, job_id),
             player_head_path(sex_sprite_path, head_id),
         ],
-        EntityType::Npc => vec![format!("npc\\{}", library.get::<JobIdentity>(job_id).to_string())],
-        EntityType::Monster => vec![format!("몬스터\\{}", library.get::<JobIdentity>(job_id).to_string())],
-        EntityType::Warp | EntityType::Hidden => vec![format!("npc\\{}", library.get::<JobIdentity>(job_id).to_string())], // TODO: change
+        EntityType::Npc => vec![format!("npc\\{}", foochive.get_library_foo::<JobIdentity>(job_id).to_string())],
+        EntityType::Monster => vec![format!("몬스터\\{}", foochive.get_library_foo::<JobIdentity>(job_id).to_string())],
+        EntityType::Warp | EntityType::Hidden => vec![format!("npc\\{}", foochive.get_library_foo::<JobIdentity>(job_id).to_string())], /* TODO: change */
     }
 }
 
 impl Common {
     pub fn new(
-        library: &Library,
+        foochive: &impl FoochiveTrait,
         entity_data: &EntityData,
         tile_position: TilePosition,
         world_position: Point3<f32>,
@@ -395,7 +406,7 @@ impl Common {
 
         let details = ResourceState::Unavailable;
         let animation_state = AnimationState::new(entity_type, client_tick);
-        let scale = match library.get::<IsBabyJob>(job_id) {
+        let scale = match foochive.get_library_foo::<IsBabyJob>(job_id) {
             IsBabyJob(true) => BABY_JOB_SCALE,
             IsBabyJob(false) => 1.0,
         };
@@ -413,7 +424,7 @@ impl Common {
             movement_speed,
             health_points,
             maximum_health_points,
-            animation_data: None,
+            animation_data_lookup,
             details,
             animation_state,
             stopped_moving: false,
@@ -423,8 +434,8 @@ impl Common {
         }
     }
 
-    pub fn get_entity_part_files(&self, library: &Library) -> Vec<String> {
-        get_entity_part_files(library, self.entity_type, self.job_id, self.sex, None)
+    pub fn get_entity_part_files(&self, foochive: &impl FoochiveTrait) -> Vec<String> {
+        get_entity_part_files(foochive, self.entity_type, self.job_id, self.sex, None)
     }
 
     pub fn is_dead(&self) -> bool {
@@ -473,7 +484,7 @@ impl Common {
         }
     }
 
-    fn update_movement(&mut self, map: &Map, client_tick: ClientTick) {
+    fn update_movement(&mut self, map: &Map<Graphics>, client_tick: ClientTick) {
         self.stopped_moving = false;
 
         if let Some(active_movement) = self.active_movement.take() {
@@ -522,7 +533,7 @@ impl Common {
         }
     }
 
-    fn set_position(&mut self, map: &Map, position: TilePosition, client_tick: ClientTick) {
+    fn set_position(&mut self, map: &Map<Graphics>, position: TilePosition, client_tick: ClientTick) {
         let Some(world_position) = map.get_world_position(position) else {
             #[cfg(feature = "debug")]
             korangar_debug::logging::print_debug!("[{}] entity position is out of map bounds", "error".red());
@@ -535,14 +546,16 @@ impl Common {
         self.animation_state.idle(self.entity_type, client_tick);
     }
 
-    pub fn move_from_to(
+    pub fn move_from_to<Graphics>(
         &mut self,
-        map: &Map,
+        map: &Map<Graphics>,
         path_finder: &mut PathFinder,
         start: TilePosition,
         goal: TilePosition,
         starting_timestamp: ClientTick,
-    ) {
+    ) where
+        Graphics: GraphicsEngine,
+    {
         if let Some(path) = path_finder.find_walkable_path(map, start, goal) {
             if path.len() <= 1 {
                 return;
@@ -854,7 +867,13 @@ impl Common {
         }
     }
 
-    pub fn render(&self, instructions: &mut Vec<EntityInstruction>, camera: &dyn Camera, add_to_picker: bool, client_tick: ClientTick) {
+    pub fn render(
+        &self,
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
+        camera: &dyn Camera,
+        add_to_picker: bool,
+        client_tick: ClientTick,
+    ) {
         if let Some(animation_data) = self.animation_data.as_ref() {
             animation_data.render(
                 instructions,
@@ -936,7 +955,12 @@ impl Player {
     /// This function creates the player entity free-floating in the
     /// "void". When a new map is loaded on map change, the server sends
     /// the correct position we need to position the player to.
-    pub fn new(library: &Library, account_id: AccountId, character_information: &CharacterInformation, client_tick: ClientTick) -> Self {
+    pub fn new(
+        foochive: &impl FoochiveTrait,
+        account_id: AccountId,
+        character_information: &CharacterInformation,
+        client_tick: ClientTick,
+    ) -> Self {
         let hair_id = character_information.head as usize;
         let spell_points = character_information.spell_points as usize;
         let activity_points = 0;
@@ -950,7 +974,7 @@ impl Player {
         let tile_position = TilePosition::new(0, 0);
         let position = Point3::origin();
 
-        let mut common = Common::new(library, &entity_data, tile_position, position, client_tick);
+        let mut common = Common::new(foochive, &entity_data, tile_position, position, client_tick);
         // Player's own character should not fade in.
         common.fade_state = FadeState::Opaque;
 
@@ -987,11 +1011,11 @@ impl Player {
         }
     }
 
-    pub fn get_common(&self) -> &Common {
+    pub fn get_common(&self) -> &Common<Graphics> {
         &self.common
     }
 
-    pub fn get_common_mut(&mut self) -> &mut Common {
+    pub fn get_common_mut(&mut self) -> &mut Common<Graphics> {
         &mut self.common
     }
 
@@ -1043,7 +1067,13 @@ impl Player {
         }
     }
 
-    pub fn render_status(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, theme: &WorldTheme, window_size: ScreenSize) {
+    pub fn render_status(
+        &self,
+        renderer: &GameInterfaceRenderer<Graphics>,
+        camera: &dyn Camera,
+        theme: &WorldTheme,
+        window_size: ScreenSize,
+    ) {
         let clip_space_position = camera.view_projection_matrix() * self.common.world_position.to_homogeneous();
         let screen_position = camera.clip_to_screen_space(clip_space_position);
         let final_position = ScreenPosition {
@@ -1105,9 +1135,9 @@ impl Player {
         );
     }
 
-    pub fn get_entity_part_files(&self, library: &Library) -> Vec<String> {
+    pub fn get_entity_part_files(&self, foochive: &impl FoochiveTrait) -> Vec<String> {
         let common = self.get_common();
-        get_entity_part_files(library, common.entity_type, common.job_id, common.sex, Some(self.hair_id))
+        get_entity_part_files(foochive, common.entity_type, common.job_id, common.sex, Some(self.hair_id))
     }
 }
 
@@ -1118,13 +1148,16 @@ pub struct Npc {
 }
 
 impl Npc {
-    pub fn new(
-        library: &Library,
-        map: &Map,
+    pub fn new<Graphics>(
+        foochive: &impl FoochiveTrait,
+        map: &Map<Graphics>,
         path_finder: &mut PathFinder,
         entity_data: EntityData,
         client_tick: ClientTick,
-    ) -> Option<Self> {
+    ) -> Option<Self>
+    where
+        Graphics: GraphicsEngine,
+    {
         let Some(position) = map.get_world_position(entity_data.position.tile_position()) else {
             #[cfg(feature = "debug")]
             korangar_debug::logging::print_debug!(
@@ -1136,7 +1169,7 @@ impl Npc {
         };
 
         let mut common = Common::new(
-            library,
+            foochive,
             &entity_data,
             entity_data.position.tile_position(),
             position,
@@ -1156,15 +1189,21 @@ impl Npc {
         Some(Self { common })
     }
 
-    pub fn get_common(&self) -> &Common {
+    pub fn get_common(&self) -> &Common<Graphics> {
         &self.common
     }
 
-    pub fn get_common_mut(&mut self) -> &mut Common {
+    pub fn get_common_mut(&mut self) -> &mut Common<Graphics> {
         &mut self.common
     }
 
-    pub fn render_status(&self, renderer: &GameInterfaceRenderer, camera: &dyn Camera, theme: &WorldTheme, window_size: ScreenSize) {
+    pub fn render_status(
+        &self,
+        renderer: &GameInterfaceRenderer<Graphics>,
+        camera: &dyn Camera,
+        theme: &WorldTheme,
+        window_size: ScreenSize,
+    ) {
         if self.common.entity_type != EntityType::Monster {
             return;
         }
@@ -1214,7 +1253,7 @@ impl Entity {
         }
     }
 
-    fn get_common_mut(&mut self) -> &mut Common {
+    fn get_common_mut(&mut self) -> &mut Common<Graphics> {
         match self {
             Self::Player(player) => player.get_common_mut(),
             Self::Npc(npc) => npc.get_common_mut(),
@@ -1280,8 +1319,8 @@ impl Entity {
         }
     }
 
-    pub fn set_job(&mut self, library: &Library, job_id: JobId) {
-        let scale = match library.get::<IsBabyJob>(job_id) {
+    pub fn set_job(&mut self, foochive: &FoochiveTrait, job_id: JobId) {
+        let scale = match foochive.get_library_foo::<IsBabyJob>(job_id) {
             IsBabyJob(true) => BABY_JOB_SCALE,
             IsBabyJob(false) => 1.0,
         };
@@ -1301,10 +1340,10 @@ impl Entity {
         self.get_common_mut().animation_data = Some(animation_data)
     }
 
-    pub fn get_entity_part_files(&self, library: &Library) -> Vec<String> {
+    pub fn get_entity_part_files(&self, foochive: &impl FoochiveTrait) -> Vec<String> {
         match self {
-            Self::Player(player) => player.get_entity_part_files(library),
-            Self::Npc(npc) => npc.get_common().get_entity_part_files(library),
+            Self::Player(player) => player.get_entity_part_files(foochive),
+            Self::Npc(npc) => npc.get_common().get_entity_part_files(foochive),
         }
     }
 
@@ -1332,7 +1371,10 @@ impl Entity {
         self.get_common().scale
     }
 
-    pub fn set_position(&mut self, map: &Map, position: TilePosition, client_tick: ClientTick) {
+    pub fn set_position<Graphics>(&mut self, map: &Map<Graphics>, position: TilePosition, client_tick: ClientTick)
+    where
+        Graphics: GraphicsEngine,
+    {
         self.get_common_mut().set_position(map, position, client_tick);
     }
 

@@ -20,6 +20,7 @@ use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{
     BindlessSupport, Buffer, Capabilities, EntityInstruction, GlobalContext, PickerTarget, Prepare, RenderInstruction, Texture,
 };
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "picker entity";
 const INITIAL_INSTRUCTION_SIZE: usize = 128;
@@ -52,7 +53,7 @@ pub(crate) struct PickerEntityDrawer {
 
 impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttachmentCount::One }> for PickerEntityDrawer {
     type Context = PickerRenderPassContext;
-    type DrawData<'data> = &'data [EntityInstruction];
+    type DrawData<'data> = &'data [EntityInstruction<KorangarGraphicsEngine>];
 
     fn new(
         capabilities: &Capabilities,
@@ -221,7 +222,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for PickerEntityDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         self.instance_data.clear();
         self.draw_count = 0;
 

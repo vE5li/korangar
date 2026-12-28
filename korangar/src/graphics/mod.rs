@@ -35,7 +35,7 @@ use wgpu::{
 pub use self::buffer::Buffer;
 pub use self::capabilities::*;
 pub use self::color::*;
-pub use self::engine::{GraphicsEngine, GraphicsEngineDescriptor};
+pub use self::engine::{GraphicsEngineDescriptor, WgpuGraphicsEngine};
 #[cfg(feature = "debug")]
 pub use self::error::error_handler;
 pub use self::frame_pacer::*;
@@ -52,7 +52,9 @@ pub use self::texture::*;
 pub use self::vertices::*;
 use crate::NUMBER_OF_POINT_LIGHTS_WITH_SHADOWS;
 use crate::graphics::sampler::{SamplerType, create_new_sampler};
-use crate::loaders::{ImageType, TextureLoader};
+use crate::korangar_graphics::KorangarGraphicsEngine;
+use crate::korangar_loaders::FoochiveTrait;
+use crate::loaders::ImageType;
 
 /// The size of a tile in pixel of the tile based light culling.
 const LIGHT_TILE_SIZE: u32 = 16;
@@ -72,7 +74,7 @@ pub const FXAA_COLOR_LUMA_TEXTURE_FORMAT: TextureFormat = TextureFormat::Rgba8Un
 /// Trait to prepare all GPU data of contexts, computer and renderer.
 pub(crate) trait Prepare {
     /// Prepares the GPU data.
-    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction);
+    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction<KorangarGraphicsEngine>);
 
     /// Stages the prepared data inside the staging belt.
     fn upload(&mut self, _device: &Device, _staging_belt: &mut StagingBelt, _command_encoder: &mut CommandEncoder);
@@ -417,7 +419,7 @@ pub(crate) struct GlobalContext {
 }
 
 impl Prepare for GlobalContext {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         self.directional_light_partitions_data.clear();
         self.point_light_data.clear();
 
@@ -623,11 +625,11 @@ impl Prepare for GlobalContext {
 
 impl GlobalContext {
     #[allow(clippy::too_many_arguments)]
-    fn new(
+    fn new<Foochive>(
         device: &Device,
         queue: &Queue,
         capabilities: &Capabilities,
-        texture_loader: &TextureLoader,
+        foochive: &Foochive,
         surface_texture_format: TextureFormat,
         msaa: Msaa,
         ssaa: Ssaa,
@@ -636,7 +638,10 @@ impl GlobalContext {
         shadow_resolution: ShadowResolution,
         texture_sampler: TextureSamplerType,
         high_quality_interface: bool,
-    ) -> Self {
+    ) -> Self
+    where
+        Foochive: FoochiveTrait<Texture = Texture>,
+    {
         let forward_size = ssaa.calculate_size(screen_size);
         let interface_size = if high_quality_interface { screen_size * 2.0 } else { screen_size };
         let directional_shadow_size = ScreenSize::uniform(shadow_resolution.directional_shadow_resolution() as f32);
@@ -658,7 +663,7 @@ impl GlobalContext {
             RgbaImage::from_raw(1, 1, vec![255, 255, 255, 255]).unwrap().as_raw(),
             false,
         ));
-        let walk_indicator_texture = texture_loader.get_or_load("grid.tga", ImageType::Color).unwrap();
+        let walk_indicator_texture = foochive.get_or_load_texture("grid.tga", ImageType::Color).unwrap();
         let forward_textures = Self::create_forward_textures(device, forward_size, msaa);
         let picker_textures = Self::create_picker_textures(device, screen_size);
         let directional_shadow_map_texture = Self::create_directional_shadow_textures(device, directional_shadow_size);

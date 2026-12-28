@@ -13,6 +13,7 @@ use korangar_loaders::FileLoader;
 use rayon::prelude::*;
 
 use crate::SHUTDOWN_SIGNAL;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::archive::seven_zip::{SevenZipArchive, SevenZipArchiveBuilder};
 use crate::loaders::archive::{Archive, Compression, Writable};
 use crate::loaders::texture::calculate_valid_mip_level_count;
@@ -48,7 +49,11 @@ fn is_ffmpeg_available() -> bool {
     }
 }
 
-pub fn sync_cache_archive(game_file_loader: &GameFileLoader, texture_loader: Arc<TextureLoader>, game_file_hash: Hash) {
+// TODO: Do we need to include the graphics generic into the hash?
+pub fn sync_cache_archive<Graphics>(game_file_loader: &GameFileLoader, texture_loader: Arc<TextureLoader<Graphics>>, game_file_hash: Hash)
+where
+    Graphics: GraphicsEngine,
+{
     println!("Starting sync of cache");
     let ffmpeg_available = is_ffmpeg_available();
 
@@ -157,14 +162,17 @@ fn collect_files(game_file_loader: &GameFileLoader, media_type: MediaType) -> Ve
     files
 }
 
-fn analyze_files(
+fn analyze_files<Graphics>(
     source_files: &[String],
     current_archive_exists: bool,
     archive_path: &Path,
     media_type: MediaType,
     game_file_loader: &GameFileLoader,
-    texture_loader: Option<&Arc<TextureLoader>>,
-) -> Vec<String> {
+    texture_loader: Option<&Arc<TextureLoader<Graphics>>>,
+) -> Vec<String>
+where
+    Graphics: GraphicsEngine,
+{
     if !current_archive_exists {
         return source_files.to_vec();
     }
@@ -269,13 +277,16 @@ fn copy_existing_files(
     }
 }
 
-fn process_media_files(
+fn process_media_files<Graphics>(
     to_process: &[String],
     builder: &mut SevenZipArchiveBuilder,
     media_type: MediaType,
     game_file_loader: &GameFileLoader,
-    texture_loader: Option<&Arc<TextureLoader>>,
-) -> ProcessingCounts {
+    texture_loader: Option<&Arc<TextureLoader<Graphics>>>,
+) -> ProcessingCounts
+where
+    Graphics: GraphicsEngine,
+{
     let mut counts = ProcessingCounts::default();
 
     for source_file in to_process {
@@ -343,15 +354,17 @@ fn get_target_filename(source_file: &str, media_type: &MediaType) -> String {
     }
 }
 
-fn process_texture(
-    texture_loader: &TextureLoader,
+fn process_texture<Graphics>(
+    texture_loader: &TextureLoader<Graphics>,
     builder: &mut SevenZipArchiveBuilder,
     created_count: &mut u32,
     texture_file_name: &String,
     dds_file_name: &str,
     image: RgbaImage,
     transparent: bool,
-) {
+) where
+    Graphics: GraphicsEngine,
+{
     println!("Creating compressed texture for `{texture_file_name}`");
     let hash = blake3::hash(image.as_bytes());
 

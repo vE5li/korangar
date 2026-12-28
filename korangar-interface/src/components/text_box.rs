@@ -15,9 +15,9 @@ use crate::layout::{Icon, MouseButton, Resolvers, WindowLayout, with_single_reso
 
 #[derive(RustState)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
-pub struct TextBoxTheme<App>
+pub struct TextBoxTheme<'app, App>
 where
-    App: Application,
+    App: Application + 'app,
 {
     pub foreground_color: App::Color,
     pub background_color: App::Color,
@@ -37,6 +37,7 @@ where
     pub horizontal_alignment: HorizontalAlignment,
     pub vertical_alignment: VerticalAlignment,
     pub overflow_behavior: App::OverflowBehavior,
+    _phantom_data: PhantomData<&'app ()>,
 }
 
 pub struct TextBoxData {
@@ -182,36 +183,41 @@ impl<Text, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, Id>
     type Data = TextBoxData;
 }
 
-impl<App, Text, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, Id> Element<App>
+impl<'app, App, Text, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, Id> Element<'app, App>
     for TextBox<Text, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, Id>
 where
-    App: Application,
-    Text: AsRef<str> + 'static,
-    A: Selector<App, Text>,
-    B: Selector<App, String>,
-    C: InputHandler<App> + 'static,
-    D: Selector<App, bool>,
-    E: Selector<App, App::Color>,
-    F: Selector<App, App::Color>,
-    G: Selector<App, App::Color>,
-    H: Selector<App, App::Color>,
-    I: Selector<App, App::Color>,
-    J: Selector<App, App::Color>,
-    K: Selector<App, App::Color>,
-    L: Selector<App, App::Color>,
-    M: Selector<App, App::Color>,
-    N: Selector<App, App::Color>,
-    O: Selector<App, App::Color>,
-    P: Selector<App, App::ShadowPadding>,
-    Q: Selector<App, f32>,
-    R: Selector<App, App::CornerDiameter>,
-    S: Selector<App, App::FontSize>,
-    T: Selector<App, HorizontalAlignment>,
-    U: Selector<App, VerticalAlignment>,
-    V: Selector<App, App::OverflowBehavior>,
+    App: Application + 'app,
+    Text: AsRef<str> + 'app,
+    A: Selector<'app, App, Text>,
+    B: Selector<'app, App, String>,
+    C: InputHandler<App> + 'app,
+    D: Selector<'app, App, bool>,
+    E: Selector<'app, App, App::Color>,
+    F: Selector<'app, App, App::Color>,
+    G: Selector<'app, App, App::Color>,
+    H: Selector<'app, App, App::Color>,
+    I: Selector<'app, App, App::Color>,
+    J: Selector<'app, App, App::Color>,
+    K: Selector<'app, App, App::Color>,
+    L: Selector<'app, App, App::Color>,
+    M: Selector<'app, App, App::Color>,
+    N: Selector<'app, App, App::Color>,
+    O: Selector<'app, App, App::Color>,
+    P: Selector<'app, App, App::ShadowPadding>,
+    Q: Selector<'app, App, f32>,
+    R: Selector<'app, App, App::CornerDiameter>,
+    S: Selector<'app, App, App::FontSize>,
+    T: Selector<'app, App, HorizontalAlignment>,
+    U: Selector<'app, App, VerticalAlignment>,
+    V: Selector<'app, App, App::OverflowBehavior>,
     Id: Any,
 {
-    fn create_layout_info(&mut self, state: &State<App>, store: ElementStoreMut, resolvers: &mut dyn Resolvers<App>) -> Self::LayoutInfo {
+    fn create_layout_info(
+        &mut self,
+        state: &State<'app, App>,
+        store: ElementStoreMut,
+        resolvers: &mut dyn Resolvers<'app, App>,
+    ) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let height = *state.get(&self.height);
 
@@ -261,7 +267,7 @@ where
 
     fn lay_out<'a>(
         &'a self,
-        state: &'a State<App>,
+        state: &'a State<'app, App>,
         store: ElementStore<'a>,
         layout_info: &'a Self::LayoutInfo,
         layout: &mut WindowLayout<'a, App>,

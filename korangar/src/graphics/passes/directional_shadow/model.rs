@@ -15,6 +15,7 @@ use crate::graphics::passes::{
 };
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{BindlessSupport, Buffer, Capabilities, GlobalContext, ModelVertex, Prepare, RenderInstruction, Texture, TextureSet};
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "directional shadow model";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -224,7 +225,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for DirectionalShadowModelDrawer {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         if instructions
             .directional_shadow_model_batches
             .iter()

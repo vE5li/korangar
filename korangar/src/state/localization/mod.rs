@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::ClientState;
 #[cfg(feature = "debug")]
 use crate::input::InputEvent;
+use crate::korangar_loaders::FoochiveTrait;
 use crate::loaders::GameFileLoader;
 
 /// Supported languages.
@@ -229,7 +230,7 @@ impl Localization {
     }
 
     /// Load the localization from a file based on the provided language.
-    pub fn load_language(game_file_loader: &GameFileLoader, language: Language) -> Self {
+    pub fn load_language<Foochive: FoochiveTrait>(foochive: &Foochive, language: Language) -> Self {
         #[cfg(feature = "debug")]
         let timer = Timer::new("Load language");
 
@@ -239,7 +240,7 @@ impl Localization {
         #[cfg(feature = "debug")]
         print_debug!("loading from file {}", file_name.magenta());
 
-        let bytes = game_file_loader.get(&file_name).expect("language files should be present");
+        let bytes = foochive.get_file(&file_name).expect("language files should be present");
         let localization = ron::de::from_bytes(&bytes).expect("language files should be valid");
 
         #[cfg(feature = "debug")]

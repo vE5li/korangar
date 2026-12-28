@@ -272,7 +272,7 @@ pub trait Resolvers<'a, App: Application> {
 // Simplest case impl where `Resolvers` is just a single `Resolver`.
 impl<'a, App> Resolvers<'a, App> for Resolver<'a, App>
 where
-    App: Application,
+    App: Application + 'a,
 {
     fn for_index(&self, _: usize) -> Resolver<'a, App> {
         self.clone()
@@ -287,7 +287,7 @@ where
 /// resolver back afterwards.
 pub fn with_single_resolver<'a, App, R>(resolvers: &mut dyn Resolvers<'a, App>, f: impl FnOnce(&mut Resolver<'a, App>) -> R) -> R
 where
-    App: Application,
+    App: Application + 'a,
 {
     let mut resolver = resolvers.for_index(0);
     let result = f(&mut resolver);
@@ -299,7 +299,7 @@ where
 /// resolver back afterwards.
 pub fn with_nth_resolver<'a, App, R>(resolvers: &mut dyn Resolvers<'a, App>, index: usize, f: impl FnOnce(&mut Resolver<'a, App>) -> R) -> R
 where
-    App: Application,
+    App: Application + 'a,
 {
     let mut resolver = resolvers.for_index(index);
     let result = f(&mut resolver);

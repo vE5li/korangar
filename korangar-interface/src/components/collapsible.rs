@@ -18,9 +18,9 @@ const EXTRA_STORE_ID: u64 = 1;
 
 #[derive(RustState)]
 #[cfg_attr(feature = "serde", derive(serde::Deserialize, serde::Serialize))]
-pub struct CollapsibleTheme<App>
+pub struct CollapsibleTheme<'app, App>
 where
-    App: Application,
+    App: Application + 'app,
 {
     pub foreground_color: App::Color,
     pub highlight_color: App::Color,
@@ -39,6 +39,8 @@ where
     pub horizontal_alignment: HorizontalAlignment,
     pub vertical_alignment: VerticalAlignment,
     pub overflow_behavior: App::OverflowBehavior,
+    // FIX: Make all of these skip serde.
+    _phantom_data: PhantomData<&'app ()>,
 }
 
 pub struct CollapsibleData {
@@ -168,42 +170,42 @@ impl<Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, 
     }
 }
 
-impl<App, Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Children> Element<App>
+impl<'app, App, Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Children> Element<'app, App>
     for Collapsible<Text, Tooltip, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, Children>
 where
-    App: Application,
+    App: Application + 'app,
     Text: AsRef<str>,
     Tooltip: AsRef<str>,
-    A: Selector<App, Text>,
-    B: Selector<App, Tooltip>,
-    C: Selector<App, App::Color>,
-    D: Selector<App, App::Color>,
-    E: Selector<App, App::Color>,
-    F: Selector<App, App::Color>,
-    G: Selector<App, App::Color>,
-    H: Selector<App, App::Color>,
-    I: Selector<App, f32>,
-    J: Selector<App, App::Color>,
-    K: Selector<App, App::ShadowPadding>,
-    L: Selector<App, f32>,
-    M: Selector<App, f32>,
-    N: Selector<App, App::CornerDiameter>,
-    O: Selector<App, f32>,
-    P: Selector<App, App::FontSize>,
-    Q: Selector<App, HorizontalAlignment>,
-    R: Selector<App, VerticalAlignment>,
-    S: Selector<App, App::OverflowBehavior>,
-    T: Selector<App, bool>,
-    U: Element<App>,
-    Children: Element<App>,
+    A: Selector<'app, App, Text>,
+    B: Selector<'app, App, Tooltip>,
+    C: Selector<'app, App, App::Color>,
+    D: Selector<'app, App, App::Color>,
+    E: Selector<'app, App, App::Color>,
+    F: Selector<'app, App, App::Color>,
+    G: Selector<'app, App, App::Color>,
+    H: Selector<'app, App, App::Color>,
+    I: Selector<'app, App, f32>,
+    J: Selector<'app, App, App::Color>,
+    K: Selector<'app, App, App::ShadowPadding>,
+    L: Selector<'app, App, f32>,
+    M: Selector<'app, App, f32>,
+    N: Selector<'app, App, App::CornerDiameter>,
+    O: Selector<'app, App, f32>,
+    P: Selector<'app, App, App::FontSize>,
+    Q: Selector<'app, App, HorizontalAlignment>,
+    R: Selector<'app, App, VerticalAlignment>,
+    S: Selector<'app, App, App::OverflowBehavior>,
+    T: Selector<'app, App, bool>,
+    U: Element<'app, App>,
+    Children: Element<'app, App>,
 {
     type LayoutInfo = CollapseableLayoutInfo<App, Children::LayoutInfo, U::LayoutInfo>;
 
     fn create_layout_info(
         &mut self,
-        state: &State<App>,
+        state: &State<'app, App>,
         mut store: ElementStoreMut,
-        resolvers: &mut dyn Resolvers<App>,
+        resolvers: &mut dyn Resolvers<'app, App>,
     ) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let persistent = self.get_persistent_data(&store, *state.get(&self.initially_expanded));
@@ -271,7 +273,7 @@ where
 
     fn lay_out<'a>(
         &'a self,
-        state: &'a State<App>,
+        state: &'a State<'app, App>,
         store: ElementStore<'a>,
         layout_info: &'a Self::LayoutInfo,
         layout: &mut WindowLayout<'a, App>,

@@ -44,7 +44,7 @@ impl RenderPassContext<{ BindGroupCount::One }, { ColorAttachmentCount::One }, {
 {
     type PassData<'data> = &'data AttachmentTexture;
 
-    fn new(_device: &Device, _queue: &Queue, _texture_loader: &TextureLoader, global_context: &GlobalContext) -> Self {
+    fn new(_device: &Device, _queue: &Queue, global_context: &GlobalContext) -> Self {
         let color_texture_format = global_context
             .resolved_color_texture
             .as_ref()

@@ -33,6 +33,7 @@ use crate::graphics::{
     DebugAabbInstruction, DebugCircleInstruction, DebugRectangleInstruction, ModelBatch, RenderOptions, ScreenPosition, ScreenSize,
 };
 use crate::graphics::{EntityInstruction, IndicatorInstruction, ModelInstruction, Texture, TextureSet, WaterInstruction, WaterVertex};
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::GAT_TILE_SIZE;
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
@@ -59,19 +60,25 @@ impl MarkerIdentifier {
     pub const SIZE: f32 = 1.5;
 }
 
-pub struct WaterPlane {
+pub struct WaterPlane<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     water_opacity: f32,
     wave_height: f32,
     wave_speed: Deg<f32>,
     wave_pitch: Deg<f32>,
     texture_cycling_interval: u32,
     texture_repeat: f32,
-    water_textures: Vec<Arc<Texture>>,
-    vertex_buffer: Arc<Buffer<WaterVertex>>,
-    index_buffer: Arc<Buffer<u32>>,
+    water_textures: Vec<Graphics::Texture>,
+    vertex_buffer: Arc<Graphics::Buffer<WaterVertex>>,
+    index_buffer: Arc<Graphics::Buffer<u32>>,
 }
 
-impl WaterPlane {
+impl<Graphics> WaterPlane<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         water_opacity: f32,
@@ -80,9 +87,9 @@ impl WaterPlane {
         wave_pitch: Deg<f32>,
         texture_cycling_interval: u32,
         texture_repeat: f32,
-        water_textures: Vec<Arc<Texture>>,
-        vertex_buffer: Arc<Buffer<WaterVertex>>,
-        index_buffer: Arc<Buffer<u32>>,
+        water_textures: Vec<Graphics::Texture>,
+        vertex_buffer: Arc<Graphics::Buffer<WaterVertex>>,
+        index_buffer: Arc<Graphics::Buffer<u32>>,
     ) -> Self {
         Self {
             water_opacity,
@@ -99,24 +106,27 @@ impl WaterPlane {
 }
 
 #[derive(RustState)]
-pub struct Map {
+pub struct Map<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     width: u16,
     height: u16,
     level_bound: AABB,
     lighting: Lighting,
-    water_plane: Option<WaterPlane>,
+    water_plane: Option<Graphics::WaterPlane>,
     tiles: Vec<Tile>,
-    sub_meshes: Vec<SubMesh>,
-    vertex_buffer: Arc<Buffer<ModelVertex>>,
-    index_buffer: Arc<Buffer<u32>>,
-    texture_set: Arc<TextureSet>,
+    sub_meshes: Vec<Graphics::SubMesh>,
+    vertex_buffer: Arc<Graphics::Buffer<ModelVertex>>,
+    index_buffer: Arc<Graphics::Buffer<u32>>,
+    texture_set: Arc<Graphics::TextureSet>,
     objects: SimpleSlab<ObjectKey, Object>,
     light_sources: SimpleSlab<LightSourceKey, LightSource>,
     sound_sources: Vec<SoundSource>,
     #[cfg(feature = "debug")]
     effect_sources: Vec<EffectSource>,
-    tile_picker_vertex_buffer: Buffer<TileVertex>,
-    tile_picker_index_buffer: Buffer<u32>,
+    tile_picker_vertex_buffer: Graphics::Buffer<TileVertex>,
+    tile_picker_index_buffer: Graphics::Buffer<u32>,
     #[cfg(feature = "debug")]
     tile_vertex_buffer: Arc<Buffer<ModelVertex>>,
     #[cfg(feature = "debug")]
@@ -126,37 +136,40 @@ pub struct Map {
     object_kdtree: KDTree<ObjectKey, AABB>,
     light_source_kdtree: KDTree<LightSourceKey, Sphere>,
     background_music_track_name: Option<String>,
-    videos: Mutex<Vec<Video>>,
+    videos: Mutex<Vec<Video<Graphics>>>,
     #[cfg(feature = "debug")]
     map_data: MapData,
 }
 
-impl Map {
+impl<Graphics> Map<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         width: u16,
         height: u16,
         level_bound: AABB,
         lighting: Lighting,
-        water_plane: Option<WaterPlane>,
+        water_plane: Option<WaterPlane<Graphics>>,
         tiles: Vec<Tile>,
         sub_meshes: Vec<SubMesh>,
-        vertex_buffer: Arc<Buffer<ModelVertex>>,
-        index_buffer: Arc<Buffer<u32>>,
-        texture_set: Arc<TextureSet>,
+        vertex_buffer: Arc<Graphics::Buffer<ModelVertex>>,
+        index_buffer: Arc<Graphics::Buffer<u32>>,
+        texture_set: Arc<Graphics::TextureSet>,
         objects: SimpleSlab<ObjectKey, Object>,
         light_sources: SimpleSlab<LightSourceKey, LightSource>,
         sound_sources: Vec<SoundSource>,
         #[cfg(feature = "debug")] effect_sources: Vec<EffectSource>,
-        tile_picker_vertex_buffer: Buffer<TileVertex>,
-        tile_picker_index_buffer: Buffer<u32>,
-        #[cfg(feature = "debug")] tile_vertex_buffer: Arc<Buffer<ModelVertex>>,
-        #[cfg(feature = "debug")] tile_index_buffer: Arc<Buffer<u32>>,
+        tile_picker_vertex_buffer: Graphics::Buffer<TileVertex>,
+        tile_picker_index_buffer: Graphics::Buffer<u32>,
+        #[cfg(feature = "debug")] tile_vertex_buffer: Arc<Graphics::Buffer<ModelVertex>>,
+        #[cfg(feature = "debug")] tile_index_buffer: Arc<Graphics::Buffer<u32>>,
         #[cfg(feature = "debug")] tile_submeshes: Vec<SubMesh>,
         object_kdtree: KDTree<ObjectKey, AABB>,
         light_source_kdtree: KDTree<LightSourceKey, Sphere>,
         background_music_track_name: Option<String>,
-        videos: Mutex<Vec<Video>>,
+        videos: Mutex<Vec<Video<Graphics>>>,
         #[cfg(feature = "debug")] map_data: MapData,
     ) -> Self {
         Self {
@@ -193,7 +206,10 @@ impl Map {
     }
 }
 
-impl Cacheable for Map {
+impl<Graphics> Cacheable for Map<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn size(&self) -> usize {
         #[cfg(not(feature = "debug"))]
         let debug_fields = 0;
@@ -212,7 +228,10 @@ impl Cacheable for Map {
     }
 }
 
-impl Map {
+impl<Graphics> Map<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn average_tile_height(tile: &Tile) -> f32 {
         (tile.southwest_corner_height + tile.southeast_corner_height + tile.northwest_corner_height + tile.northeast_corner_height) / 4.0
     }
@@ -235,19 +254,19 @@ impl Map {
         self.background_music_track_name.as_deref()
     }
 
-    pub fn get_texture_set(&self) -> &Arc<TextureSet> {
+    pub fn get_texture_set(&self) -> &Graphics::TextureSet {
         &self.texture_set
     }
 
-    pub fn get_model_vertex_buffer(&self) -> &Arc<Buffer<ModelVertex>> {
+    pub fn get_model_vertex_buffer(&self) -> &Graphics::Buffer<ModelVertex> {
         &self.vertex_buffer
     }
 
-    pub fn get_model_index_buffer(&self) -> &Arc<Buffer<u32>> {
+    pub fn get_model_index_buffer(&self) -> &Graphics::Buffer<u32> {
         &self.index_buffer
     }
 
-    pub fn get_tile_picker_vertex_buffer(&self) -> &Buffer<TileVertex> {
+    pub fn get_tile_picker_vertex_buffer(&self) -> &Graphics::Buffer<TileVertex> {
         &self.tile_picker_vertex_buffer
     }
 
@@ -255,7 +274,7 @@ impl Map {
         self.level_bound
     }
 
-    pub fn get_tile_picker_index_buffer(&self) -> &Buffer<u32> {
+    pub fn get_tile_picker_index_buffer(&self) -> &Graphics::Buffer<u32> {
         &self.tile_picker_index_buffer
     }
 
@@ -357,7 +376,7 @@ impl Map {
     }
 
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
-    pub fn render_water<'a>(&'a self, water_instruction: &mut Option<WaterInstruction<'a>>, animation_timer_ms: f32) {
+    pub fn render_water<'a>(&'a self, water_instruction: &mut Option<WaterInstruction<'a, Graphics>>, animation_timer_ms: f32) {
         if let Some(water_plane) = self.water_plane.as_ref() {
             let frame = animation_timer_ms / (1000.0 / 60.0);
 
@@ -384,7 +403,7 @@ impl Map {
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     pub fn render_entities(
         &self,
-        instructions: &mut Vec<EntityInstruction>,
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
         entities: &[Entity],
         camera: &dyn Camera,
         client_tick: ClientTick,
@@ -398,7 +417,7 @@ impl Map {
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     pub fn render_dead_entities(
         &self,
-        instructions: &mut Vec<EntityInstruction>,
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
         entities: &[Entity],
         camera: &dyn Camera,
         client_tick: ClientTick,
@@ -411,7 +430,7 @@ impl Map {
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     pub fn render_ground_items(
         &self,
-        instructions: &mut Vec<EntityInstruction>,
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
         items: &[GroundItem],
         camera: &dyn Camera,
         client_tick: ClientTick,
@@ -565,7 +584,7 @@ impl Map {
     pub fn render_overlay_tiles(
         &self,
         model_instructions: &mut Vec<ModelInstruction>,
-        model_batches: &mut Vec<ModelBatch>,
+        model_batches: &mut Vec<ModelBatch<Graphics>>,
         tile_texture_set: &Arc<TextureSet>,
     ) {
         let offset = model_instructions.len();
@@ -597,7 +616,7 @@ impl Map {
     pub fn render_entity_pathing(
         &self,
         model_instructions: &mut Vec<ModelInstruction>,
-        model_batches: &mut Vec<ModelBatch>,
+        model_batches: &mut Vec<ModelBatch<Graphics>>,
         entities: &[Entity],
         path_texture_set: &Arc<TextureSet>,
     ) {
@@ -825,7 +844,10 @@ impl Map {
     }
 }
 
-impl Traversable for Map {
+impl<Graphics> Traversable for Map<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn is_walkable(&self, position: TilePosition) -> bool {
         self.get_tile(position)
             .map(|tile| tile.flags.contains(TileFlags::WALKABLE))

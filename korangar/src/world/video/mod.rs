@@ -4,8 +4,12 @@ use korangar_video::{Decoder, Error, Picture};
 use wgpu::{Extent3d, Queue, TexelCopyBufferLayout, TexelCopyTextureInfo};
 
 use crate::graphics::Texture;
+use crate::korangar_graphics::GraphicsEngine;
 
-pub struct Video {
+pub struct Video<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     width: u32,
     height: u32,
     timescale: f64,
@@ -17,7 +21,7 @@ pub struct Video {
     next_frame_index: usize,
     next_picture: Option<Picture>,
     rgba_data: Vec<u8>,
-    texture: Arc<Texture>,
+    texture: Graphics::Texture,
 }
 
 pub struct VideoFrame {
@@ -25,8 +29,11 @@ pub struct VideoFrame {
     pub packet: Arc<[u8]>,
 }
 
-impl Video {
-    pub fn new(width: u32, height: u32, timescale: f64, frames: Vec<VideoFrame>, texture: Arc<Texture>) -> Self {
+impl<Graphics> Video<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub fn new(width: u32, height: u32, timescale: f64, frames: Vec<VideoFrame>, texture: Graphics::Texture) -> Self {
         Self {
             width,
             height,
@@ -140,7 +147,7 @@ impl Video {
         );
     }
 
-    pub fn get_texture(&self) -> &Arc<Texture> {
+    pub fn get_texture(&self) -> &Graphics::Texture {
         &self.texture
     }
 }

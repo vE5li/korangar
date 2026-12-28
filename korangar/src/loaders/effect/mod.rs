@@ -16,6 +16,7 @@ use wgpu::BlendFactor;
 use super::error::LoadError;
 use super::{ImageType, TextureLoader};
 use crate::graphics::Color;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::GameFileLoader;
 use crate::world::{AnimationType, Effect, Frame, FrameType, Layer, MultiTexturePresent};
 
@@ -23,12 +24,18 @@ const MAX_CACHE_COUNT: u32 = 256;
 // We cache effects only by count.
 const MAX_CACHE_SIZE: usize = usize::MAX;
 
-pub struct EffectLoader {
+pub struct EffectLoader<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     game_file_loader: Arc<GameFileLoader>,
-    cache: Mutex<SimpleCache<String, Arc<Effect>>>,
+    cache: Mutex<SimpleCache<String, Arc<Effect<Graphics>>>>,
 }
 
-impl EffectLoader {
+impl<Graphics> EffectLoader<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     pub fn new(game_file_loader: Arc<GameFileLoader>) -> Self {
         Self {
             game_file_loader,
@@ -45,7 +52,7 @@ impl EffectLoader {
     }
 
     #[allow(clippy::mut_range_bound)]
-    fn load(&self, path: &str, texture_loader: &TextureLoader) -> Result<Arc<Effect>, LoadError> {
+    fn load(&self, path: &str, texture_loader: &TextureLoader<Graphics>) -> Result<Arc<Effect<Graphics>>, LoadError> {
         #[cfg(feature = "debug")]
         let timer = Timer::new_dynamic(format!("load effect from {}", path.magenta()));
 
@@ -119,6 +126,7 @@ impl EffectLoader {
                             .frames
                             .into_iter()
                             .map(|frame| {
+                                // FIX: This needs to be in the graphics backend
                                 let source_blend_factor = parse_blend_factor(frame.source_blend_factor, previous_source_blend_factor, true);
                                 previous_source_blend_factor = Some(source_blend_factor);
 
@@ -175,7 +183,7 @@ impl EffectLoader {
         Ok(effect)
     }
 
-    pub fn get_or_load(&self, path: &str, texture_loader: &TextureLoader) -> Result<Arc<Effect>, LoadError> {
+    pub fn get_or_load(&self, path: &str, texture_loader: &TextureLoader<Graphics>) -> Result<Arc<Effect<Graphics>>, LoadError> {
         let Some(effect) = self.cache.lock().unwrap().get(path).cloned() else {
             return self.load(path, texture_loader);
         };

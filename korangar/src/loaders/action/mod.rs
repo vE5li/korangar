@@ -20,14 +20,17 @@ const MAX_CACHE_COUNT: u32 = 256;
 // We cache actions only by count.
 const MAX_CACHE_SIZE: usize = usize::MAX;
 
-pub struct ActionLoader {
+pub struct ActionLoader<Audio> {
     game_file_loader: Arc<GameFileLoader>,
-    audio_engine: Arc<AudioEngine<GameFileLoader>>,
+    audio_engine: Arc<Audio>,
     cache: Mutex<SimpleCache<String, Arc<Actions>>>,
 }
 
-impl ActionLoader {
-    pub fn new(game_file_loader: Arc<GameFileLoader>, audio_engine: Arc<AudioEngine<GameFileLoader>>) -> Self {
+impl<Audio> ActionLoader<Audio>
+where
+    Audio: AudioBackend,
+{
+    pub fn new(game_file_loader: Arc<GameFileLoader>, audio_engine: Arc<Audio>) -> Self {
         Self {
             game_file_loader,
             audio_engine,

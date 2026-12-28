@@ -8,6 +8,7 @@ use ragnarok_packets::EntityId;
 use wgpu::BlendFactor;
 
 use crate::graphics::{Color, Texture};
+use crate::korangar_graphics::GraphicsEngine;
 use crate::renderer::EffectRenderer;
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
@@ -15,14 +16,17 @@ use crate::renderer::MarkerRenderer;
 use crate::world::MarkerIdentifier;
 use crate::world::{Camera, PointLightId, PointLightManager};
 
-pub trait EffectBase {
+pub trait EffectBase<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn update(&mut self, entities: &[crate::world::Entity], delta_time: f32) -> bool;
 
     fn mark_for_deletion(&mut self);
 
     fn register_point_lights(&self, point_light_manager: &mut PointLightManager, camera: &dyn Camera);
 
-    fn render(&self, renderer: &mut EffectRenderer, camera: &dyn Camera);
+    fn render(&self, renderer: &mut EffectRenderer<Graphics>, camera: &dyn Camera);
 }
 
 pub trait EffectSourceExt {
@@ -43,14 +47,20 @@ impl EffectSourceExt for EffectSource {
     }
 }
 
-pub struct Effect {
+pub struct Effect<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     frames_per_second: usize,
     max_key: usize,
-    layers: Vec<Layer>,
+    layers: Vec<Layer<Graphics>>,
 }
 
-impl Effect {
-    pub fn new(frames_per_second: usize, max_key: usize, layers: Vec<Layer>) -> Self {
+impl<Graphics> Effect<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub fn new(frames_per_second: usize, max_key: usize, layers: Vec<Layer<Graphics>>) -> Self {
         Self {
             frames_per_second,
             max_key,
@@ -59,7 +69,10 @@ impl Effect {
     }
 }
 
-impl Effect {
+impl<Graphics> Effect<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     pub fn new_frame_timer(&self) -> FrameTimer {
         FrameTimer {
             total_timer: 0.0,
@@ -69,7 +82,7 @@ impl Effect {
         }
     }
 
-    pub fn render(&self, renderer: &mut EffectRenderer, camera: &dyn Camera, frame_timer: &FrameTimer, position: Point3<f32>) {
+    pub fn render(&self, renderer: &mut EffectRenderer<Graphics>, camera: &dyn Camera, frame_timer: &FrameTimer, position: Point3<f32>) {
         for layer in &self.layers {
             let Some(frame) = layer.interpolate_frame(frame_timer) else {
                 continue;
@@ -105,27 +118,39 @@ impl Effect {
     }
 }
 
-impl Cacheable for Effect {
+impl<Graphics> Cacheable for Effect<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn size(&self) -> usize {
         // We cache effects only by count.
         0
     }
 }
 
-pub struct Layer {
-    textures: Vec<Arc<Texture>>,
+pub struct Layer<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    textures: Vec<Graphics::Texture>,
     indices: Vec<Option<usize>>,
-    frames: Vec<Frame>,
+    frames: Vec<Frame<Graphics>>,
 }
 
-impl Layer {
-    pub fn new(textures: Vec<Arc<Texture>>, indices: Vec<Option<usize>>, frames: Vec<Frame>) -> Self {
+impl<Graphics> Layer<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub fn new(textures: Vec<Graphics::Texture>, indices: Vec<Option<usize>>, frames: Vec<Frame<Graphics>>) -> Self {
         Self { textures, indices, frames }
     }
 }
 
-impl Layer {
-    fn interpolate_frame(&self, frame_timer: &FrameTimer) -> Option<Frame> {
+impl<Graphics> Layer<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    fn interpolate_frame(&self, frame_timer: &FrameTimer) -> Option<Frame<Graphics>> {
         if let Some(frame_index) = self.indices[frame_timer.current_frame] {
             if let Some(next_frame) = self.frames.get(frame_index + 2) {
                 Some(Self::interpolate(
@@ -141,7 +166,7 @@ impl Layer {
         }
     }
 
-    fn interpolate(first: &Frame, second: &Frame, frame_index: usize) -> Frame {
+    fn interpolate(first: &Frame<Graphics>, second: &Frame<Graphics>, frame_index: usize) -> Frame<Graphics> {
         let time = 1.0 / (second.frame_index - first.frame_index) as f32 * (frame_index - first.frame_index) as f32;
         let sub_mult = 1.0;
 
@@ -196,7 +221,10 @@ impl Layer {
 }
 
 #[derive(Debug, Clone)]
-pub struct Frame {
+pub struct Frame<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     frame_index: usize,
     frame_type: FrameType,
     offset: Vector2<f32>,
@@ -207,12 +235,15 @@ pub struct Frame {
     delay: f32,
     angle: Rad<f32>,
     color: Color,
-    source_blend_factor: BlendFactor,
-    destination_blend_factor: BlendFactor,
+    source_blend_factor: Graphics::BlendFactor,
+    destination_blend_factor: Graphics::BlendFactor,
     mt_present: MultiTexturePresent,
 }
 
-impl Frame {
+impl<Graphics> Frame<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         frame_index: usize,
@@ -225,8 +256,8 @@ impl Frame {
         delay: f32,
         angle: Rad<f32>,
         color: Color,
-        source_blend_factor: BlendFactor,
-        destination_blend_factor: BlendFactor,
+        source_blend_factor: Graphics::BlendFactor,
+        destination_blend_factor: Graphics::BlendFactor,
         mt_present: MultiTexturePresent,
     ) -> Self {
         Self {
@@ -302,8 +333,11 @@ impl EffectCenter {
     }
 }
 
-pub struct EffectWithLight {
-    effect: Arc<Effect>,
+pub struct EffectWithLight<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    effect: Arc<Effect<Graphics>>,
     frame_timer: FrameTimer,
     center: EffectCenter,
     effect_offset: Vector3<f32>,
@@ -316,10 +350,13 @@ pub struct EffectWithLight {
     gets_deleted: bool,
 }
 
-impl EffectWithLight {
+impl<Graphics> EffectWithLight<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        effect: Arc<Effect>,
+        effect: Arc<Effect<Graphics>>,
         frame_timer: FrameTimer,
         center: EffectCenter,
         effect_offset: Vector3<f32>,
@@ -345,7 +382,10 @@ impl EffectWithLight {
     }
 }
 
-impl EffectBase for EffectWithLight {
+impl<Graphics> EffectBase<Graphics> for EffectWithLight<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn update(&mut self, entities: &[crate::world::Entity], delta_time: f32) -> bool {
         const FADE_SPEED: f32 = 5.0;
 
@@ -391,7 +431,7 @@ impl EffectBase for EffectWithLight {
         }
     }
 
-    fn render(&self, renderer: &mut EffectRenderer, camera: &dyn Camera) {
+    fn render(&self, renderer: &mut EffectRenderer<Graphics>, camera: &dyn Camera) {
         if !self.gets_deleted {
             self.effect.render(
                 renderer,
@@ -404,16 +444,22 @@ impl EffectBase for EffectWithLight {
 }
 
 #[derive(Default)]
-pub struct EffectHolder {
-    effects: Vec<(Box<dyn EffectBase + Send + Sync>, Option<EntityId>)>,
+pub struct EffectHolder<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    effects: Vec<(Box<dyn EffectBase<Graphics> + Send + Sync>, Option<EntityId>)>,
 }
 
-impl EffectHolder {
-    pub fn add_effect(&mut self, effect: Box<dyn EffectBase + Send + Sync>) {
+impl<Graphics> EffectHolder<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub fn add_effect(&mut self, effect: Box<dyn EffectBase<Graphics> + Send + Sync>) {
         self.effects.push((effect, None));
     }
 
-    pub fn add_unit(&mut self, effect: Box<dyn EffectBase + Send + Sync>, entity_id: EntityId) {
+    pub fn add_unit(&mut self, effect: Box<dyn EffectBase<Graphics> + Send + Sync>, entity_id: EntityId) {
         self.effects.push((effect, Some(entity_id)));
     }
 
@@ -438,7 +484,7 @@ impl EffectHolder {
             .for_each(|(effect, _)| effect.register_point_lights(point_light_manager, camera));
     }
 
-    pub fn render(&self, renderer: &mut EffectRenderer, camera: &dyn Camera) {
+    pub fn render(&self, renderer: &mut EffectRenderer<Graphics>, camera: &dyn Camera) {
         self.effects.iter().for_each(|(effect, _)| effect.render(renderer, camera));
     }
 }

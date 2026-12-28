@@ -19,6 +19,7 @@ use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{
     BindlessSupport, Buffer, Capabilities, GlobalContext, Prepare, RectangleInstruction, RenderInstruction, SlugFont, Texture,
 };
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "post processing rectangle";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -250,7 +251,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for PostProcessingRectangleDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         let draw_count = instructions.bottom_layer_rectangles.len()
             + instructions.middle_layer_rectangles.len()
             + instructions.top_layer_rectangles.len();

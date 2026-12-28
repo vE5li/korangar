@@ -11,7 +11,7 @@ use quick_xml::events::Event;
 use rust_state::RustState;
 use serde::{Deserialize, Serialize};
 
-pub use self::client_info::{ClientInfo, ClientInfoPathExt, PacketVersion};
+pub use self::client_info::{ClientInfo, ClientInfoPathExt, PacketVersion, Service};
 use super::GameFileLoader;
 use crate::state::ClientState;
 

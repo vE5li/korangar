@@ -5,6 +5,7 @@ use ragnarok_packets::ClientTick;
 
 use crate::graphics::{Color, ScreenClip, ScreenPosition, ScreenSize};
 use crate::input::Grabbed;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::{ActionLoader, Sprite, SpriteLoader};
 use crate::renderer::{GameInterfaceRenderer, SpriteRenderer};
 use crate::world::{Actions, SpriteAnimationState};
@@ -42,8 +43,11 @@ impl From<MouseCursorState> for usize {
     }
 }
 
-pub struct MouseCursor {
-    sprite: Arc<Sprite>,
+pub struct MouseCursor<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    sprite: Arc<Sprite<Graphics>>,
     actions: Arc<Actions>,
     cursor_state: MouseCursorState,
     animation_state: SpriteAnimationState,
@@ -51,8 +55,11 @@ pub struct MouseCursor {
     shown: bool,
 }
 
-impl MouseCursor {
-    pub fn new(sprite_loader: &SpriteLoader, action_loader: &ActionLoader) -> Self {
+impl<Graphics> MouseCursor<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub fn new(sprite_loader: &SpriteLoader<Graphics>, action_loader: &ActionLoader<Graphics>) -> Self {
         let sprite = sprite_loader.get_or_load("cursors.spr").unwrap();
         let actions = action_loader.get_or_load("cursors.act").unwrap();
         let animation_state = SpriteAnimationState::new(ClientTick(0));
@@ -111,7 +118,7 @@ impl MouseCursor {
     #[cfg_attr(feature = "debug", korangar_debug::profile("render mouse cursor"))]
     pub fn render(
         &self,
-        renderer: &GameInterfaceRenderer,
+        renderer: &GameInterfaceRenderer<Graphics>,
         mouse_position: ScreenPosition,
         grabbed: Option<Grabbed>,
         color: Color,

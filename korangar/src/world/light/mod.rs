@@ -11,6 +11,7 @@ use crate::graphics::{
     Buffer, EntityInstruction, ModelInstruction, ModelVertex, PointLightInstruction, PointLightWithShadowInstruction, ScreenSize,
     TextureSet,
 };
+use crate::korangar_graphics::GraphicsEngine;
 #[cfg(feature = "debug")]
 use crate::renderer::MarkerRenderer;
 #[cfg(feature = "debug")]
@@ -234,18 +235,20 @@ impl PointLightSet<'_> {
 
     #[cfg_attr(feature = "debug", korangar_debug::profile)]
     #[allow(clippy::too_many_arguments)]
-    pub fn render_point_lights_with_shadows(
+    pub fn render_point_lights_with_shadows<Graphics>(
         &self,
-        map: &Map,
+        map: &Map<Graphics>,
         point_shadow_camera: &mut PointShadowCamera,
         point_shadow_object_set_buffer: &mut ResourceSetBuffer<ObjectKey>,
         point_shadow_model_instructions: &mut Vec<ModelInstruction>,
-        point_shadow_entity_instructions: &mut Vec<EntityInstruction>,
-        point_light_with_shadow_instructions: &mut Vec<PointLightWithShadowInstruction>,
+        point_shadow_entity_instructions: &mut Vec<EntityInstruction<Graphics>>,
+        point_light_with_shadow_instructions: &mut Vec<PointLightWithShadowInstruction<Graphics>>,
         point_shadow_entities: &PointShadowEntities,
         animation_timer_ms: f32,
         #[cfg(feature = "debug")] render_options: &RenderOptions,
-    ) {
+    ) where
+        Graphics: GraphicsEngine,
+    {
         for point_light in self.with_shadow_iterator() {
             point_shadow_camera.set_camera_position(point_light.position);
 
@@ -353,8 +356,8 @@ impl PointLightSet<'_> {
         (in_range && in_face).then_some(center)
     }
 
-    fn render_entity_shadows(
-        instructions: &mut Vec<EntityInstruction>,
+    fn render_entity_shadows<Graphics: GraphicsEngine>(
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
         point_shadow_camera: &PointShadowCamera,
         point_light: &PointLight,
         entities: &[Entity],
@@ -371,7 +374,7 @@ impl PointLightSet<'_> {
     }
 
     fn render_ground_item_shadows(
-        instructions: &mut Vec<EntityInstruction>,
+        instructions: &mut Vec<EntityInstruction<Graphics>>,
         point_shadow_camera: &PointShadowCamera,
         point_light: &PointLight,
         ground_items: &[GroundItem],

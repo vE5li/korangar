@@ -11,6 +11,7 @@ use crate::graphics::passes::{
 use crate::graphics::settings::RenderOptions;
 use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{Capabilities, GlobalContext, Prepare, RenderInstruction};
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "debug buffer";
 
@@ -92,7 +93,7 @@ impl Drawer<{ BindGroupCount::One }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for DebugBufferDrawer {
-    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, _instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         /* Nothing to do */
     }
 

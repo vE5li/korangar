@@ -37,7 +37,7 @@ pub(crate) struct PickerMarkerDrawer {
 }
 
 impl Prepare for PickerMarkerDrawer {
-    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, _device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         self.draw_count = instructions.marker.len();
 
         if self.draw_count == 0 {

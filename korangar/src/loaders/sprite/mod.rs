@@ -16,6 +16,7 @@ use rust_state::RustState;
 
 use super::{FALLBACK_SPRITE_FILE, TextureLoader};
 use crate::graphics::Texture;
+use crate::korangar_graphics::GraphicsEngine;
 use crate::loaders::GameFileLoader;
 use crate::loaders::color::premultiply_alpha;
 use crate::loaders::error::LoadError;
@@ -26,28 +27,40 @@ const MAX_CACHE_SIZE: usize = 256 << 20;
 
 #[derive(Clone, Debug, RustState, StateElement)]
 #[impl_for(ClientState)]
-pub struct Sprite {
+pub struct Sprite<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     pub palette_size: usize,
     #[hidden_element]
-    pub textures: Vec<Arc<Texture>>,
+    pub textures: Vec<Graphics::Texture>,
     #[cfg(feature = "debug")]
     sprite_data: SpriteData,
 }
 
-impl Cacheable for Sprite {
+impl<Graphics> Cacheable for Sprite<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     fn size(&self) -> usize {
         self.textures.iter().map(|t| t.get_byte_size()).sum()
     }
 }
 
-pub struct SpriteLoader {
+pub struct SpriteLoader<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
     game_file_loader: Arc<GameFileLoader>,
-    texture_loader: Arc<TextureLoader>,
-    cache: Mutex<SimpleCache<String, Arc<Sprite>>>,
+    texture_loader: Arc<TextureLoader<Graphics>>,
+    cache: Mutex<SimpleCache<String, Arc<Sprite<Graphics>>>>,
 }
 
-impl SpriteLoader {
-    pub fn new(game_file_loader: Arc<GameFileLoader>, texture_loader: Arc<TextureLoader>) -> Self {
+impl<Graphics> SpriteLoader<Graphics>
+where
+    Graphics: GraphicsEngine,
+{
+    pub fn new(game_file_loader: Arc<GameFileLoader>, texture_loader: Arc<TextureLoader<Graphics>>) -> Self {
         Self {
             game_file_loader,
             texture_loader,
@@ -63,7 +76,7 @@ impl SpriteLoader {
         self.cache.lock().unwrap().statistics()
     }
 
-    pub fn load(&self, path: &str) -> Result<Arc<Sprite>, LoadError> {
+    pub fn load(&self, path: &str) -> Result<Arc<Sprite<Graphics>>, LoadError> {
         #[cfg(feature = "debug")]
         let timer = Timer::new_dynamic(format!("load sprite from {}", path.magenta()));
 
@@ -191,11 +204,11 @@ impl SpriteLoader {
         Ok(sprite)
     }
 
-    pub fn get(&self, path: &str) -> Option<Arc<Sprite>> {
+    pub fn get(&self, path: &str) -> Option<Arc<Sprite<Graphics>>> {
         self.cache.lock().unwrap().get(path).cloned()
     }
 
-    pub fn get_or_load(&self, path: &str) -> Result<Arc<Sprite>, LoadError> {
+    pub fn get_or_load(&self, path: &str) -> Result<Arc<Sprite<Graphics>>, LoadError> {
         let Some(sprite) = self.get(path) else {
             return self.load(path);
         };

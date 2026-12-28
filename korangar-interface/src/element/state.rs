@@ -23,26 +23,26 @@ use crate::layout::{Icon, MouseButton, Resolvers, WindowLayout, with_single_reso
 use crate::prelude::CollapsibleThemePathExt;
 use crate::theme::{ThemePathGetter, theme};
 
-pub trait StateElement<App: Application> {
-    type Return<P>: Element<App, LayoutInfo = Self::LayoutInfo>
+pub trait StateElement<'x, App: Application + 'x> {
+    type Return<P>: Element<'x, App, LayoutInfo = Self::LayoutInfo>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self> + 'x;
 
     type LayoutInfo;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self> + 'x;
 
-    type ReturnMut<P>: Element<App, LayoutInfo = Self::LayoutInfoMut>
+    type ReturnMut<P>: Element<'x, App, LayoutInfo = Self::LayoutInfoMut>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self> + 'x;
 
     type LayoutInfoMut;
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self> + 'x;
 }
 
 pub trait ElementDisplay: PartialEq + Clone + 'static {
@@ -156,25 +156,25 @@ impl<T: ?Sized, A: Allocator> !NoPrototype for Rc<T, A> {}
 
 impl NoPrototype for &str {}
 
-impl<App, T> StateElement<App> for T
+impl<'x, App, T> StateElement<'x, App> for T
 where
-    App: Application,
+    App: Application + 'x,
     T: ElementDisplay + NoPrototype,
 {
     type LayoutInfo = impl Any;
     type LayoutInfoMut = impl Any;
     type Return<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfo>
+        = impl Element<'x, App, LayoutInfo = Self::LayoutInfo>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self>;
     type ReturnMut<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfoMut>
+        = impl Element<'x, App, LayoutInfo = Self::LayoutInfoMut>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self>;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>,
+        P: Path<'x, App, Self>,
     {
         use korangar_interface::prelude::*;
 
@@ -192,38 +192,39 @@ where
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>,
+        P: Path<'x, App, Self>,
     {
         Self::to_element(self_path, name)
     }
 }
 
-impl<App> StateElement<App> for bool
+impl<'x, App> StateElement<'x, App> for bool
 where
-    App: Application,
+    App: Application + 'x,
 {
     type LayoutInfo = impl Any;
     type LayoutInfoMut = impl Any;
     type Return<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfo>
+        = impl Element<'x, App, LayoutInfo = Self::LayoutInfo>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self>;
     type ReturnMut<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfoMut>
+        = impl Element<'x, App, LayoutInfo = Self::LayoutInfoMut>
     where
-        P: Path<App, Self>;
+        P: Path<'x, App, Self>;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>,
+        P: Path<'x, App, Self>,
     {
         use korangar_interface::prelude::*;
 
         struct BoolSelector<P>(P);
 
-        impl<App, P> Selector<App, &'static str> for BoolSelector<P>
+        impl<'x, App, P> Selector<'x, App, &'static str> for BoolSelector<P>
         where
-            P: Path<App, bool>,
+            App: 'x,
+            P: Path<'x, App, bool>,
         {
             fn select<'a>(&'a self, state: &'a App) -> Option<&'a &'static str> {
                 match *self.0.follow_safe(state) {
@@ -247,7 +248,7 @@ where
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>,
+        P: Path<'x, App, Self>,
     {
         use korangar_interface::prelude::*;
 
@@ -259,24 +260,24 @@ where
     }
 }
 
-impl<App> StateElement<App> for String
+impl<'x, App> StateElement<'x, App> for String
 where
-    App: Application,
+    App: Application + 'x,
 {
     type LayoutInfo = impl Any;
     type LayoutInfoMut = impl Any;
     type Return<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfo>
+        = impl Element<'x, App, LayoutInfo = Self::LayoutInfo>
     where
         P: Path<App, Self>;
     type ReturnMut<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfoMut>
+        = impl Element<'x, App, LayoutInfo = Self::LayoutInfoMut>
     where
         P: Path<App, Self>;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>,
+        P: Path<'x, App, Self>,
     {
         use korangar_interface::prelude::*;
 
@@ -294,13 +295,13 @@ where
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>,
+        P: Path<'x, App, Self>,
     {
         use korangar_interface::prelude::*;
 
         struct PrivateFocusId;
 
-        let action = move |_: &State<App>, queue: &mut EventQueue<App>| {
+        let action = move |_: &State<'x, App>, queue: &mut EventQueue<App>| {
             queue.queue(Event::Unfocus);
         };
 
@@ -322,7 +323,7 @@ where
 
 struct ArcPath<State, P, T> {
     path: P,
-    _marker: PhantomData<(State, T)>,
+    _marker: PhantomData<(fn() -> State, fn() -> T)>,
 }
 
 impl<State, P, T> ArcPath<State, P, T> {
@@ -336,67 +337,76 @@ impl<State, P, T> ArcPath<State, P, T> {
 
 impl<State, P, T> Clone for ArcPath<State, P, T>
 where
-    P: Path<State, Arc<T>>,
+    P: Copy
 {
     fn clone(&self) -> Self {
         *self
     }
 }
 
-impl<State, P, T> Copy for ArcPath<State, P, T> where P: Path<State, Arc<T>> {}
+impl<State, P, T> Copy for ArcPath<State, P, T> where P: Copy {}
 
-impl<State, P, T> Selector<State, T> for ArcPath<State, P, T>
+impl<'s, State, P, T> Selector<'s, State, T> for ArcPath<State, P, T>
 where
-    State: 'static,
-    P: Path<State, Arc<T>>,
-    T: 'static,
+    State: 's,
+    P: Path<'s, State, Arc<T>>,
+    T: 's,
 {
-    fn select<'a>(&'a self, state: &'a State) -> Option<&'a T> {
+    fn select<'a>(&'a self, state: &'a State) -> Option<&'a T>
+    where
+        's: 'a,
+    {
         self.follow(state)
     }
 }
 
-impl<State, P, T> Path<State, T> for ArcPath<State, P, T>
+impl<'s, State, P, T> Path<'s, State, T> for ArcPath<State, P, T>
 where
-    State: 'static,
-    P: Path<State, Arc<T>>,
-    T: 'static,
+    State: 's,
+    P: Path<'s, State, Arc<T>>,
+    T: 's,
 {
-    fn follow<'a>(&self, state: &'a State) -> Option<&'a T> {
+    fn follow<'a>(&self, state: &'a State) -> Option<&'a T>
+    where
+        's: 'a,
+    {
         self.path.follow(state).map(AsRef::as_ref)
     }
 
-    fn follow_mut<'a>(&self, _: &'a mut State) -> Option<&'a mut T> {
+    fn follow_mut<'a>(&self, _: &'a mut State) -> Option<&'a mut T>
+    where
+        's: 'a,
+    {
         unimplemented!()
     }
 }
 
-impl<App, T> StateElement<App> for Arc<T>
+impl<'app, App, T> StateElement<'app, App> for Arc<T>
 where
-    App: Application,
-    T: StateElement<App> + 'static,
+    App: Application + 'app,
+    T: StateElement<'app, App> + 'app,
 {
     type LayoutInfo = impl Any;
     type LayoutInfoMut = impl Any;
     type Return<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfo>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfo>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self> + 'app;
     type ReturnMut<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfoMut>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfoMut>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self> + 'app;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self> + 'app,
     {
         T::to_element(ArcPath::new(self_path), name)
     }
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self> + 'app,
     {
         T::to_element(ArcPath::new(self_path), name)
     }
@@ -407,12 +417,12 @@ enum OptionLayoutInfo<N, S> {
     Some(S),
 }
 
-struct OptionWrapper<App, O, P, E, T>
+struct OptionWrapper<'app, App, O, P, E, T>
 where
     App: Application,
-    O: Path<App, Option<T>>,
-    P: Path<App, T>,
-    T: StateElement<App> + 'static,
+    O: Path<'app, App, Option<T>>,
+    P: Path<'app, App, T>,
+    T: StateElement<'app, App> + 'app,
 {
     name: Option<String>,
     option_path: O,
@@ -422,13 +432,13 @@ where
     _marker: PhantomData<App>,
 }
 
-impl<App, O, P, E, T> Element<App> for OptionWrapper<App, O, P, E, T>
+impl<'app, App, O, P, E, T> Element<'app, App> for OptionWrapper<'app, App, O, P, E, T>
 where
-    App: Application,
-    O: Path<App, Option<T>>,
-    P: Path<App, T>,
-    E: Element<App>,
-    T: StateElement<App> + 'static,
+    App: Application + 'app,
+    O: Path<'app, App, Option<T>>,
+    P: Path<'app, App, T>,
+    E: Element<'app, App>,
+    T: StateElement<'app, App> + 'app,
 {
     type LayoutInfo = OptionLayoutInfo<E::LayoutInfo, T::LayoutInfoMut>;
 
@@ -458,25 +468,25 @@ where
     }
 }
 
-impl<App, T> StateElement<App> for Option<T>
+impl<'app, App, T> StateElement<'app, App> for Option<T>
 where
-    App: Application,
-    T: StateElement<App> + 'static,
+    App: Application + 'app,
+    T: StateElement<'app, App> + 'app,
 {
     type LayoutInfo = impl Any;
     type LayoutInfoMut = impl Any;
     type Return<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfo>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfo>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self>;
     type ReturnMut<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfoMut>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfoMut>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self>;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self>,
     {
         use korangar_interface::prelude::*;
 
@@ -501,7 +511,7 @@ where
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self>,
     {
         use korangar_interface::prelude::*;
 
@@ -525,27 +535,27 @@ where
     }
 }
 
-impl<App, T, const SIZE: usize> StateElement<App> for [T; SIZE]
+impl<'app, App, T, const SIZE: usize> StateElement<'app, App> for [T; SIZE]
 where
-    App: Application,
-    T: StateElement<App> + 'static,
+    App: Application + 'app,
+    T: StateElement<'app, App> + 'app,
 {
     type LayoutInfo = impl Any;
     type LayoutInfoMut = impl Any;
     type Return<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfo>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfo>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self>;
     type ReturnMut<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfoMut>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfoMut>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self>;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self>,
     {
-        let elements: [impl Element<App>; SIZE] = array::from_fn(|index| {
+        let elements: [impl Element<'app, App>; SIZE] = array::from_fn(|index| {
             let item_path = self_path.array_index(index).manually_asserted();
             T::to_element(item_path, index.to_string())
         });
@@ -555,9 +565,9 @@ where
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self>,
     {
-        let elements: [impl Element<App>; SIZE] = array::from_fn(|index| {
+        let elements: [impl Element<'app, App>; SIZE] = array::from_fn(|index| {
             let item_path = self_path.array_index(index).manually_asserted();
             T::to_element_mut(item_path, index.to_string())
         });
@@ -566,34 +576,34 @@ where
     }
 }
 
-struct VecWrapper<App, T, P>
+struct VecWrapper<'app, App, T, P>
 where
-    App: Application,
-    T: StateElement<App>,
+    App: Application + 'app,
+    T: StateElement<'app, App>,
 {
     self_path: P,
-    item_boxes: Vec<Box<dyn Element<App, LayoutInfo = <T as StateElement<App>>::LayoutInfoMut>>>,
+    item_boxes: Vec<Box<dyn Element<'app, App, LayoutInfo = <T as StateElement<'app, App>>::LayoutInfoMut>>>,
     _marker: PhantomData<T>,
 }
 
-impl<App, T, P> Element<App> for VecWrapper<App, T, P>
+impl<'app, App, T, P> Element<'app, App> for VecWrapper<'app, App, T, P>
 where
-    App: Application,
-    T: StateElement<App> + 'static,
-    P: Path<App, Vec<T>>,
+    App: Application + 'app,
+    T: StateElement<'app, App> + 'app,
+    P: Path<'app, App, Vec<T>>,
 {
     // TODO: Refactor to not have to re-allocate this every frame.
     type LayoutInfo = Vec<T::LayoutInfoMut>;
 
-    fn get_element_count(&self, state: &State<App>) -> usize {
+    fn get_element_count(&self, state: &State<'app, App>) -> usize {
         state.get(&self.self_path).len()
     }
 
     fn create_layout_info(
         &mut self,
-        state: &State<App>,
+        state: &State<'app, App>,
         mut store: ElementStoreMut,
-        resolvers: &mut dyn Resolvers<App>,
+        resolvers: &mut dyn Resolvers<'app, App>,
     ) -> Self::LayoutInfo {
         with_single_resolver(resolvers, |resolver| {
             let vector = state.get(&self.self_path);
@@ -632,7 +642,7 @@ where
 
     fn lay_out<'a>(
         &'a self,
-        state: &'a State<App>,
+        state: &'a State<'app, App>,
         store: ElementStore<'a>,
         layout_info: &'a Self::LayoutInfo,
         layout: &mut WindowLayout<'a, App>,
@@ -651,25 +661,25 @@ where
 // Furthermore this might also result in crashes if different instances of `T`
 // require different store data (for example when using trait objects). So use
 // with care!
-impl<App, T> StateElement<App> for Vec<T>
+impl<'app, App, T> StateElement<'app, App> for Vec<T>
 where
-    App: Application,
-    T: StateElement<App> + 'static,
+    App: Application + 'app,
+    T: StateElement<'app, App> + 'app,
 {
     type LayoutInfo = impl Any;
     type LayoutInfoMut = impl Any;
     type Return<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfo>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfo>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self>;
     type ReturnMut<P>
-        = impl Element<App, LayoutInfo = Self::LayoutInfoMut>
+        = impl Element<'app, App, LayoutInfo = Self::LayoutInfoMut>
     where
-        P: Path<App, Self>;
+        P: Path<'app, App, Self>;
 
     fn to_element<P>(self_path: P, name: String) -> Self::Return<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self>,
     {
         collapsible! {
             text: name,
@@ -683,24 +693,24 @@ where
 
     fn to_element_mut<P>(self_path: P, name: String) -> Self::ReturnMut<P>
     where
-        P: Path<App, Self>,
+        P: Path<'app, App, Self>,
     {
         struct ClearButton<A> {
             pub event: A,
         }
 
-        impl<App, A> Element<App> for ClearButton<A>
+        impl<'app, App, A> Element<'app, App> for ClearButton<A>
         where
-            App: Application,
-            A: ClickHandler<App> + 'static,
+            App: Application + 'app,
+            A: ClickHandler<App> + 'app,
         {
             type LayoutInfo = BaseLayoutInfo;
 
             fn create_layout_info(
                 &mut self,
-                state: &State<App>,
+                state: &State<'app, App>,
                 _: ElementStoreMut,
-                resolvers: &mut dyn Resolvers<App>,
+                resolvers: &mut dyn Resolvers<'app, App>,
             ) -> Self::LayoutInfo {
                 let height = *state.get(&theme().collapsible().title_height());
                 let mut area = with_single_resolver(resolvers, |resolver| resolver.with_height(height));
@@ -715,7 +725,7 @@ where
 
             fn lay_out<'a>(
                 &'a self,
-                state: &'a State<App>,
+                state: &'a State<'app, App>,
                 _: ElementStore<'a>,
                 layout_info: &'a Self::LayoutInfo,
                 layout: &mut WindowLayout<'a, App>,

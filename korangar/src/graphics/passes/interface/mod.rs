@@ -21,7 +21,7 @@ impl RenderPassContext<{ BindGroupCount::One }, { ColorAttachmentCount::One }, {
 {
     type PassData<'data> = ();
 
-    fn new(_device: &Device, _queue: &Queue, _texture_loader: &TextureLoader, global_context: &GlobalContext) -> Self {
+    fn new(_device: &Device, _queue: &Queue, global_context: &GlobalContext) -> Self {
         let interface_texture_format = global_context.interface_buffer_texture.get_format();
 
         Self { interface_texture_format }

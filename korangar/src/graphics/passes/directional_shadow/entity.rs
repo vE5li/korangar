@@ -20,6 +20,7 @@ use crate::graphics::shader_compiler::ShaderCompiler;
 use crate::graphics::{
     BindlessSupport, Buffer, Capabilities, EntityInstruction, GlobalContext, PARTITION_COUNT, Prepare, RenderInstruction, Texture,
 };
+use crate::korangar_graphics::KorangarGraphicsEngine;
 
 const DRAWER_NAME: &str = "directional shadow entity";
 const INITIAL_INSTRUCTION_SIZE: usize = 256;
@@ -292,7 +293,7 @@ impl Drawer<{ BindGroupCount::Two }, { ColorAttachmentCount::One }, { DepthAttac
 }
 
 impl Prepare for DirectionalShadowEntityDrawer {
-    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction) {
+    fn prepare(&mut self, device: &Device, instructions: &RenderInstruction<KorangarGraphicsEngine>) {
         let instruction_sum: usize = instructions
             .directional_shadow_entities
             .iter()
